@@ -30,6 +30,40 @@
   属性は粗い情報のみを持ち、分布はその場で集計する
 - サーバーに個人を特定できる情報は持たない
 
-## 状態
+## ローカル開発
 
-構想・試作フェーズ（2026-12-17 開始）
+Node.js 24 と npm を使用します。wrangler.jsonc の DB はローカル用の仮 ID です。
+
+```sh
+npm install
+npx wrangler d1 migrations apply DB --local
+npx wrangler d1 execute DB --local --file=seed.sql
+npm run dev
+```
+
+Vite が表示する URL を開きます。Cloudflare Vite plugin が workerd を起動し、ローカル D1 は .wrangler 以下に保存されます。seed.sql は既存の slug をスキップするので再実行できます。新しい対決は固有の slug で追加します。
+
+初回の dev または build で src/routeTree.gen.ts が生成されます。クリーンな環境では次の順に検証します。
+
+```sh
+npm run build
+npm run typecheck
+```
+
+## データと制約
+
+src/server/schema.ts が Drizzle スキーマです。初期 SQL は手書きで、Drizzle Kit のスナップショットはまだありません。初回は空の出力先に `npx drizzle-kit generate --out=./baseline` で生成し、初期 SQL と比較して履歴を整備してください。適用済み DB に初期テーブル作成を再実行しないでください。
+
+キーは端末内の split-vote-user-key に保存します。キーを知る人は本人として投票できるため、公開しないでください。キーを失うと履歴を復元できません。属性は端末ごとに保存され、キー変更時も引き継がれます。内訳は属性ごとに未回答と10票未満のグループを除外します。全体の真っ二つ度は丸め前の A の割合から計算し、0票では未定義とします。
+
+## Cloudflare へのデプロイ
+
+初回は `npx wrangler login` と `npx wrangler d1 create split-vote` を実行し、wrangler.jsonc の database_id を取得した ID に置き換えます。バインディング名は DB のままにします。本番の対象アカウントと DB を確認して実行します。
+
+```sh
+npm run build
+npm run typecheck
+npx wrangler d1 migrations apply DB --remote
+npx wrangler d1 execute DB --remote --file=seed.sql
+npx wrangler deploy
+```
