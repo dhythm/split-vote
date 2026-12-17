@@ -41,8 +41,8 @@ small {
   color: var(--blue);
 }
 header a:first-child {
-  font-size: 23px;
-  letter-spacing: -1px;
+  font-size: 20px;
+  font-weight: 700;
   color: inherit;
 }
 i {

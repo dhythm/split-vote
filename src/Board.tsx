@@ -144,16 +144,12 @@ export function Board({ topicId }: { topicId?: number }) {
       <header>
         <Link to="/">
           <i />
-          split-vote
+          あなたは、どっち派？
         </Link>
         {single && <Link to="/">← 一覧へ</Link>}
       </header>
       {!single && (
         <>
-          <h1>あなたは、どっち派？</h1>
-          <p>
-            永遠の二択に一票。カードを開いて選んでから投票するので、押し間違いはありません。投票後の変更はできません。
-          </p>
           <details>
             <summary>あなたの属性（任意）</summary>
             <p>この端末に保存し、次の投票から票と一緒に送信します。</p>
