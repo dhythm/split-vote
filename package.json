@@ -19,6 +19,7 @@
   "homepage": "https://github.com/dhythm/split-vote#readme",
   "type": "module",
   "dependencies": {
+    "@svg-maps/japan": "^2.0.0",
     "@tanstack/react-router": "^1.170.1",
     "@tanstack/react-start": "^1.170.1",
     "drizzle-orm": "^0.45.0",

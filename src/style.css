@@ -498,3 +498,14 @@ dialog.sheet {
 .rank-note {
   color: #9b978e;
 }
+.japan-map {
+  display: block;
+  width: min(340px, 82%);
+  margin: 4px auto 0;
+}
+.map-credit {
+  font-size: 11px;
+  color: #9b978e;
+  text-align: right;
+  margin: 2px 0 0;
+}
