@@ -146,25 +146,47 @@ function MapView({
         {aName}が最も強いのは <strong>{topA.label}</strong>（{pct(topA)}%）、
         {bName}が最も強いのは <strong>{topB.label}</strong>（{100 - pct(topB)}%）
       </p>
-      <svg
-        viewBox={japan.viewBox}
-        className="japan-map"
-        role="img"
-        aria-label="都道府県別の比率を色で示した日本地図"
-      >
-        {japan.locations.map((loc) => {
-          const s = byLabel.get(prefById[loc.id]);
-          return (
-            <path
-              key={loc.id}
-              d={loc.path}
-              fill={s ? mix(pct(s)) : NEUTRAL}
-              stroke="#fff"
-              strokeWidth={0.7}
-            />
-          );
-        })}
-      </svg>
+      <div className="map-wrap">
+        <svg
+          viewBox="92 -2 351 392"
+          className="japan-map"
+          role="img"
+          aria-label="都道府県別の比率を色で示した日本地図"
+        >
+          {japan.locations
+            .filter((loc) => loc.id !== "okinawa")
+            .map((loc) => {
+              const s = byLabel.get(prefById[loc.id]);
+              return (
+                <path
+                  key={loc.id}
+                  d={loc.path}
+                  fill={s ? mix(pct(s)) : NEUTRAL}
+                  stroke="#fff"
+                  strokeWidth={0.7}
+                />
+              );
+            })}
+        </svg>
+        <div className="map-inset" aria-hidden="true">
+          <svg viewBox="42 428 74 64">
+            {japan.locations
+              .filter((loc) => loc.id === "okinawa")
+              .map((loc) => {
+                const s = byLabel.get(prefById[loc.id]);
+                return (
+                  <path
+                    key={loc.id}
+                    d={loc.path}
+                    fill={s ? mix(pct(s)) : NEUTRAL}
+                    stroke="#B9B2A4"
+                    strokeWidth={1.1}
+                  />
+                );
+              })}
+          </svg>
+        </div>
+      </div>
       <div className="legend">
         <span>{bName}</span>
         <span
