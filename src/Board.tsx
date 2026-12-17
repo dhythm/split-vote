@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { list, detail, vote } from "./api";
+import { ResultTabs } from "./ResultTabs";
 import { keys, fields, labels, valid, type Profile } from "./shared";
 const storage = "split-vote-user-key";
 type Result = Awaited<ReturnType<typeof detail>>;
@@ -28,30 +29,6 @@ function splitScore(t: Row) {
   return t.total
     ? Math.round(100 - Math.abs((t.a * 100) / t.total - 50) * 2)
     : null;
-}
-function Breakdown({ result }: { result: Result }) {
-  const t = result.rows[0];
-  if (!t) return null;
-  return (
-    <>
-      <p>
-        左が「{t.aName}」、右が「{t.bName}
-        」。内訳は各グループに10票以上集まると表示されます。
-      </p>
-      {result.groups.map((g) => (
-        <section key={g.key}>
-          <h3>{labels[g.key]}別</h3>
-          {!g.items.length && <p>データを集めています</p>}
-          {g.items.map((item) => (
-            <div key={item.label}>
-              {item.label}
-              <Bar {...item} />
-            </div>
-          ))}
-        </section>
-      ))}
-    </>
-  );
 }
 export function Board({ topicId }: { topicId?: number }) {
   const single = topicId !== undefined;
@@ -328,7 +305,7 @@ export function Board({ topicId }: { topicId?: number }) {
               </p>
             )}
             {(single || t.mine) && <Bar {...t} />}
-            {result && <Breakdown result={result} />}
+            <ResultTabs topicId={t.id} aName={t.aName} bName={t.bName} />
           </article>
         ))
       )}
@@ -363,7 +340,11 @@ export function Board({ topicId }: { topicId?: number }) {
                   </strong>
                 </p>
                 <Bar {...dialogRow} />
-                {dialogData && <Breakdown result={dialogData} />}
+                <ResultTabs
+                  topicId={dialogRow.id}
+                  aName={dialogRow.aName}
+                  bName={dialogRow.bName}
+                />
                 <button onClick={closeDialog}>閉じる</button>
               </>
             ) : (
