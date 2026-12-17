@@ -509,3 +509,27 @@ dialog.sheet {
   text-align: right;
   margin: 2px 0 0;
 }
+.map-wrap {
+  position: relative;
+  width: min(360px, 94%);
+  margin: 4px auto 0;
+}
+.map-wrap .japan-map {
+  width: 100%;
+  margin: 0;
+}
+.map-inset {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 48%;
+  background: #f3f1ec;
+  border: 1px solid #e7e4dd;
+  border-radius: 8px;
+  padding: 5px;
+  box-shadow: 0 1px 4px rgba(35, 38, 43, 0.08);
+}
+.map-inset svg {
+  display: block;
+  width: 100%;
+}
