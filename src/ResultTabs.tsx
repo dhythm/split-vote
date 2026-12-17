@@ -1,12 +1,25 @@
 import { useMemo, useState } from "react";
-import {
-  mockAge,
-  mockGender,
-  mockPrefs,
-  tilePos,
-  shortName,
-  type Slice,
-} from "./mock";
+import japanMap from "@svg-maps/japan";
+const japan = japanMap as unknown as {
+  viewBox: string;
+  locations: { name: string; id: string; path: string }[];
+};
+import { mockAge, mockGender, mockPrefs, type Slice } from "./mock";
+
+const prefById: Record<string, string> = {
+  aichi: "愛知県", akita: "秋田県", aomori: "青森県", chiba: "千葉県",
+  ehime: "愛媛県", fukui: "福井県", fukuoka: "福岡県", fukushima: "福島県",
+  gifu: "岐阜県", gunma: "群馬県", hiroshima: "広島県", hokkaido: "北海道",
+  hyogo: "兵庫県", ibaraki: "茨城県", ishikawa: "石川県", iwate: "岩手県",
+  kagawa: "香川県", kagoshima: "鹿児島県", kanagawa: "神奈川県", kochi: "高知県",
+  kumamoto: "熊本県", kyoto: "京都府", mie: "三重県", miyagi: "宮城県",
+  miyazaki: "宮崎県", nagano: "長野県", nagasaki: "長崎県", nara: "奈良県",
+  niigata: "新潟県", oita: "大分県", okayama: "岡山県", okinawa: "沖縄県",
+  osaka: "大阪府", saga: "佐賀県", saitama: "埼玉県", shiga: "滋賀県",
+  shimane: "島根県", shizuoka: "静岡県", tochigi: "栃木県", tokushima: "徳島県",
+  tokyo: "東京都", tottori: "鳥取県", toyama: "富山県", wakayama: "和歌山県",
+  yamagata: "山形県", yamaguchi: "山口県", yamanashi: "山梨県",
+};
 
 const A = "#4658D6";
 const B = "#F2B8C6";
@@ -123,8 +136,7 @@ function MapView({
   aName: string;
   bName: string;
 }) {
-  const [selected, setSelected] = useState<Slice | null>(null);
-  const maxRow = Math.max(...Object.values(tilePos).map(([, r]) => r));
+  const byLabel = new Map(data.map((s) => [s.label, s]));
   const ranked = [...data].sort((x, y) => y.total - x.total);
   const topA = [...data].sort((x, y) => pct(y) - pct(x))[0];
   const topB = [...data].sort((x, y) => pct(x) - pct(y))[0];
@@ -134,35 +146,25 @@ function MapView({
         {aName}が最も強いのは <strong>{topA.label}</strong>（{pct(topA)}%）、
         {bName}が最も強いのは <strong>{topB.label}</strong>（{100 - pct(topB)}%）
       </p>
-      <div
-        className="tilemap"
-        style={{
-          gridTemplateRows: `repeat(${maxRow + 1}, 1fr)`,
-        }}
+      <svg
+        viewBox={japan.viewBox}
+        className="japan-map"
+        role="img"
+        aria-label="都道府県別の比率を色で示した日本地図"
       >
-        {data.map((s) => {
-          const pos = tilePos[s.label];
-          if (!pos) return null;
-          const p = pct(s);
+        {japan.locations.map((loc) => {
+          const s = byLabel.get(prefById[loc.id]);
           return (
-            <button
-              key={s.label}
-              className="tile"
-              style={{
-                gridColumn: pos[0] + 1,
-                gridRow: pos[1] + 1,
-                background: mix(p),
-                color: p > 68 || p < 24 ? "white" : "#23262b",
-                outline: selected?.label === s.label ? "2px solid #23262b" : undefined,
-              }}
-              onClick={() => setSelected(s)}
-              aria-label={`${s.label} ${aName}${p}%`}
-            >
-              {shortName(s.label)}
-            </button>
+            <path
+              key={loc.id}
+              d={loc.path}
+              fill={s ? mix(pct(s)) : NEUTRAL}
+              stroke="#fff"
+              strokeWidth={0.7}
+            />
           );
         })}
-      </div>
+      </svg>
       <div className="legend">
         <span>{bName}</span>
         <span
@@ -171,15 +173,7 @@ function MapView({
         />
         <span>{aName}</span>
       </div>
-      {selected ? (
-        <p className="tile-detail">
-          <strong>{selected.label}</strong>：{aName} {pct(selected)}%（
-          {selected.a}票） / {bName} {100 - pct(selected)}%（
-          {selected.total - selected.a}票）・全{selected.total}票
-        </p>
-      ) : (
-        <p className="tile-detail">都道府県をタップすると内訳が見られます</p>
-      )}
+      <p className="map-credit">地図：@svg-maps/japan（CC BY 4.0）</p>
       <div className="rank">
         {ranked.slice(0, 5).map((s) => (
           <StackBar key={s.label} s={s} aName={aName} bName={bName} />
