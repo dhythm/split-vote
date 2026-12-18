@@ -40,3 +40,6 @@ export const vote = createServerFn({ method: "POST" })
     },
   )
   .handler(async ({ data }) => (await import("./server/db.server")).cast(data));
+export const undo = createServerFn({ method: "POST" })
+  .validator(topic)
+  .handler(async ({ data }) => (await import("./server/db.server")).undo(data));
