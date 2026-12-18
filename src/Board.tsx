@@ -18,52 +18,86 @@ function Field({
 }) {
   const colors = look(t.slug);
   const split = t.mine ? (100 * t.a) / t.total : 50;
-  const score = splitScore(t);
+  const boundary = Math.max(32, Math.min(68, split));
+  const score = t.total >= 10 ? splitScore(t) : null;
   return (
     <span className="field">
       <span
         className="wash"
         style={{
           background: `linear-gradient(90deg,${colors.A.style.background} 50%,${colors.B.style.background} 50%)`,
-          transform: `translateX(${(split - 50) / 2}%)`,
+          transform: `translateX(${(boundary - 50) / 2}%)`,
         }}
       />
       {today && <span className="today">今日の対決</span>}
+      {t.stem && (
+        <span
+          className="stem"
+          style={{
+            backgroundImage: `linear-gradient(90deg, ${colors.A.style.color} ${boundary}%, ${colors.B.style.color} ${boundary}%)`,
+          }}
+        >
+          {t.stem}
+        </span>
+      )}
       {(["A", "B"] as const).map((c) => {
         const side = colors[c];
+        const name = c === "A" ? t.aName : t.bName;
+        const length = Array.from(name).length;
+        const columns = length > 7 ? Math.ceil(length / 2) : length;
         return (
-          <span className="half" key={c} style={{ color: side.style.color }}>
+          <span
+            className="half"
+            key={c}
+            style={{
+              color: side.style.color,
+              width: t.mine
+                ? (c === "A" ? boundary : 100 - boundary) + "%"
+                : undefined,
+            }}
+          >
             <span className="emoji">{side.emoji}</span>
-            <span>
-              {t.mine === c && "✓ "}
-              {c === "A" ? t.aName : t.bName}
+            <span
+              className="choice-name"
+              style={{
+                fontSize: `clamp(13px, ${98 / Math.max(columns, 1)}cqi, 1em)`,
+              }}
+            >
+              {name}
             </span>
             {t.mine && (
               <span className="pct">
-                {c === "A" ? Math.round(split) : 100 - Math.round(split)}%
+                {c === "A" ? Math.round(split) : 100 - Math.round(split)}
+                <small>%</small>
               </span>
             )}
+            {t.mine === c && <span className="mine">✓</span>}
           </span>
         );
       })}
-      {score !== null && (
+      {score !== null && score > 0 && (
         <span
           className="score"
           style={{
-            left: `clamp(${today ? 50 : 36}px,${split}%,100% - ${today ? 50 : 36}px)`,
+            left: `clamp(${today ? 50 : 36}px,${boundary}%,100% - ${today ? 50 : 36}px)`,
           }}
         >
           真っ二つ度<b>{score}</b>
         </span>
       )}
-      <span className="count">{t.total ? t.total + "票" : "1票目になる"}</span>
+      {t.total > 0 && (
+        <span className="count" style={{ color: colors.B.style.color }}>
+          {t.total}票
+        </span>
+      )}
       {!t.mine &&
         pick &&
         (["A", "B"] as const).map((c) => (
           <button
             key={c}
+            type="button"
             className={"vote-side " + c}
-            aria-label={(c === "A" ? t.aName : t.bName) + "に投票"}
+            aria-label={(t.stem ?? "") + (c === "A" ? t.aName : t.bName) + "に投票"}
             onClick={() => pick(c)}
           />
         ))}
@@ -111,7 +145,6 @@ function Swipe({
     start.current = null;
     move({ x: 0, y: 0 });
   }
-  const colors = look(t.slug);
   return (
     <>
       <div
@@ -145,20 +178,12 @@ function Swipe({
           <b className="stamp">
             {direction === "skip"
               ? "スキップ"
-              : direction === "A"
-                ? t.aName
-                : t.bName}
+              : (t.stem ?? "") + (direction === "A" ? t.aName : t.bName)}
           </b>
         )}
       </div>
       <div className="controls">
-        <button style={colors.A.style} onClick={() => play("A")}>
-          ← {t.aName}
-        </button>
         <button onClick={() => play("skip")}>↑ スキップ</button>
-        <button style={colors.B.style} onClick={() => play("B")}>
-          {t.bName} →
-        </button>
       </div>
     </>
   );
@@ -250,7 +275,7 @@ export function Board({ topicId }: { topicId?: number }) {
   }
 
   const [skipped, skip] = useState<number[]>([]);
-  const [last, setLast] = useState<number>();
+  const [resultId, setResultId] = useState<number>();
   const [flash, setFlash] = useState("");
   useEffect(() => {
     const timer = setTimeout(() => setFlash(""), 3500);
@@ -291,7 +316,7 @@ export function Board({ topicId }: { topicId?: number }) {
     };
     replaceRow(next);
     setFront(c ? undefined : id);
-    setLast(c ? id : undefined);
+    if (deck) setResultId(c ? id : undefined);
     setSending(true);
     // 同じ対決だけ直列化し、最後に確定した状態を次の操作へ渡す。
     const previous = pending.current.get(id) ?? Promise.resolve(row);
@@ -313,7 +338,8 @@ export function Board({ topicId }: { topicId?: number }) {
       } catch {
         saved = confirmed;
         setFlash(
-          row.aName +
+          (row.stem ?? "") +
+            row.aName +
             " ／ " +
             row.bName +
             "：" +
@@ -334,10 +360,9 @@ export function Board({ topicId }: { topicId?: number }) {
         pending.current.delete(id);
         setSending(pending.current.size > 0);
         replaceRow(saved);
-        if (!saved.mine) setLast((old) => (old === id ? undefined : old));
+        if (!saved.mine) setResultId((old) => (old === id ? undefined : old));
         else if (!c) {
           skip((ids) => ids.filter((x) => x !== id));
-          setLast((old) => old ?? id);
         }
       }
       return saved;
@@ -405,6 +430,34 @@ export function Board({ topicId }: { topicId?: number }) {
       : status === "all" || (status === "voted") === Boolean(t.mine),
   );
   const dialogRow = dialogData?.rows[0];
+  const voted = rows.find((t) => t.id === resultId && t.mine);
+  const links = (
+    <span className="header-links">
+      {single && <Link to="/">← 一覧へ</Link>}
+      <a
+        href="https://github.com/dhythm/split-vote/issues/new?template=topic-proposal.yml"
+        target="_blank"
+        rel="noreferrer"
+        title="GitHubアカウントが必要です"
+      >
+        対決を提案
+      </a>
+      <a
+        className="github"
+        href="https://github.com/dhythm/split-vote"
+        target="_blank"
+        rel="noreferrer"
+        aria-label="GitHubリポジトリ"
+      >
+        <svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true">
+          <path
+            fill="currentColor"
+            d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.06-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"
+          />
+        </svg>
+      </a>
+    </span>
+  );
   return (
     <main
       className={
@@ -425,36 +478,7 @@ export function Board({ topicId }: { topicId?: number }) {
             {history ? "スワイプ" : "投票済"}
           </button>
         ) : (
-          <span className="header-links">
-            {single && <Link to="/">← 一覧へ</Link>}
-            <a
-              href="https://github.com/dhythm/split-vote/issues/new?template=topic-proposal.yml"
-              target="_blank"
-              rel="noreferrer"
-              title="GitHubアカウントが必要です"
-            >
-              対決を提案
-            </a>
-            <a
-              className="github"
-              href="https://github.com/dhythm/split-vote"
-              target="_blank"
-              rel="noreferrer"
-              aria-label="GitHubリポジトリ"
-            >
-              <svg
-                viewBox="0 0 16 16"
-                width="22"
-                height="22"
-                aria-hidden="true"
-              >
-                <path
-                  fill="currentColor"
-                  d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.06-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"
-                />
-              </svg>
-            </a>
-          </span>
+          links
         )}
       </header>
       <details
@@ -519,6 +543,54 @@ export function Board({ topicId }: { topicId?: number }) {
           )}
         </div>
       </details>
+      {(!deck || panelOpen) && (
+        <details>
+          <summary>ユーザーキー・履歴の引き継ぎ</summary>
+          <p>
+            このキーで投票や履歴の確認ができます。他人に共有せず、変更前に控えてください。
+          </p>
+          <code>{userKey}</code>
+          <button
+            onClick={async (e) => {
+              const button = e.currentTarget;
+              try {
+                await navigator.clipboard.writeText(userKey);
+                button.textContent = "コピーしました";
+              } catch {
+                button.textContent = "手動でコピーしてください";
+              }
+            }}
+          >
+            コピー
+          </button>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const key = String(
+                new FormData(e.currentTarget).get("key"),
+              ).trim();
+              if (!valid(key) || key === userKey) return;
+              localStorage.setItem(storage, key);
+              setResult(undefined);
+              setResultId(undefined);
+              skip([]);
+              setFlash("");
+              setKey(key);
+              note("");
+              e.currentTarget.reset();
+            }}
+          >
+            <input
+              name="key"
+              required
+              pattern="sv_[0-9a-f]{32}"
+              placeholder="別端末のキーを入力"
+              aria-label="別端末のキー"
+            />
+            <button disabled={sending}>キーを変更して履歴を復元</button>
+          </form>
+        </details>
+      )}
       {!single && (!phone || (deck && profileComplete && !panelOpen)) && (
         <>
           {today && (
@@ -533,7 +605,28 @@ export function Board({ topicId }: { topicId?: number }) {
                 duel(today, true)
               ) : (
                 <div className="deck">
-                  {current ? (
+                  {voted ? (
+                    <>
+                      <button
+                        className="swipe result-card"
+                        onClick={() => setResultId(undefined)}
+                      >
+                        <Field t={voted} />
+                      </button>
+                      <div className="controls">
+                        <button onClick={() => openTopic(voted)}>内訳</button>
+                        <button onClick={() => change(voted.id)}>
+                          取り消す
+                        </button>
+                      </div>
+                      <button
+                        className="next"
+                        onClick={() => setResultId(undefined)}
+                      >
+                        次の対決へ
+                      </button>
+                    </>
+                  ) : current ? (
                     <Swipe
                       key={current.id}
                       t={current}
@@ -550,20 +643,13 @@ export function Board({ topicId }: { topicId?: number }) {
                       <button onClick={() => setHistory(true)}>
                         結果を見る
                       </button>
+                      {links}
                     </div>
                   ) : (
                     <button onClick={() => skip([])}>
                       スキップした{rows.length - done}件を再開
                     </button>
                   )}
-
-                  <div className="undo">
-                    {last !== undefined && (
-                      <button onClick={() => change(last)}>
-                        いまの1票を取り消す
-                      </button>
-                    )}
-                  </div>
                 </div>
               )}
             </>
@@ -624,6 +710,7 @@ export function Board({ topicId }: { topicId?: number }) {
       {!single && !deck && result && visible.length === 0 && (
         <p>条件に合うトピックがありません</p>
       )}
+      {phone && history && links}
       {deck ? null : !single ? (
         <div className="cards">{visible.map((t) => duel(t))}</div>
       ) : (
@@ -674,54 +761,6 @@ export function Board({ topicId }: { topicId?: number }) {
           <button onClick={closeDialog}>閉じる</button>
         </div>
       </dialog>
-      {!deck && (
-        <details>
-          <summary>ユーザーキー・履歴の引き継ぎ</summary>
-          <p>
-            このキーで投票や履歴の確認ができます。他人に共有せず、変更前に控えてください。
-          </p>
-          <code>{userKey}</code>
-          <button
-            onClick={async (e) => {
-              const button = e.currentTarget;
-              try {
-                await navigator.clipboard.writeText(userKey);
-                button.textContent = "コピーしました";
-              } catch {
-                button.textContent = "手動でコピーしてください";
-              }
-            }}
-          >
-            コピー
-          </button>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              const key = String(
-                new FormData(e.currentTarget).get("key"),
-              ).trim();
-              if (!valid(key) || key === userKey) return;
-              localStorage.setItem(storage, key);
-              setResult(undefined);
-              setLast(undefined);
-              skip([]);
-              setFlash("");
-              setKey(key);
-              note("");
-              e.currentTarget.reset();
-            }}
-          >
-            <input
-              name="key"
-              required
-              pattern="sv_[0-9a-f]{32}"
-              placeholder="別端末のキーを入力"
-              aria-label="別端末のキー"
-            />
-            <button disabled={sending}>キーを変更して履歴を復元</button>
-          </form>
-        </details>
-      )}
     </main>
   );
 }

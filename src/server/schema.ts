@@ -15,6 +15,7 @@ const base = () => ({
 export const topics = sqliteTable("topics", {
   ...base(),
   slug: text().notNull().unique(),
+  stem: text(),
   optionA: text().notNull(),
   optionB: text().notNull(),
   category: text().notNull(),
