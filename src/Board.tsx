@@ -39,12 +39,18 @@ export function Board({ topicId }: { topicId?: number }) {
   const [busy, setBusy] = useState(false);
   const [message, note] = useState("");
   const [revision, reload] = useState(0);
-  const [category, setCategory] = useState("すべて");
   const [status, setStatus] = useState<"all" | "open" | "voted">("all");
   const [openId, setOpenId] = useState<number | null>(null);
   const [dialogData, setDialogData] = useState<Result>();
   const [choice, setChoice] = useState<"A" | "B" | null>(null);
+  const [panelOpen, setPanelOpen] = useState(true);
+  const [showMissing, setShowMissing] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const panelRef = useRef<HTMLDetailsElement>(null);
+  const missing = keys.filter(
+    (k) => !profile[k] || !fields[k].includes(profile[k]),
+  );
+  const profileComplete = missing.length === 0;
   useEffect(() => {
     try {
       let key = localStorage.getItem(storage) || "";
@@ -53,8 +59,12 @@ export function Board({ topicId }: { topicId?: number }) {
         localStorage.setItem(storage, key);
       }
       setKey(key);
-      setProfile(
-        JSON.parse(localStorage.getItem("split-profile") || "{}") || {},
+      const saved: Profile =
+        JSON.parse(localStorage.getItem("split-profile") || "{}") || {};
+      setProfile(saved);
+      // 揃っている人には畳んで出し、足りない間は開いたままにする
+      setPanelOpen(
+        keys.some((k) => !saved[k] || !fields[k].includes(saved[k])),
       );
     } catch {
       note("ブラウザの保存設定をご確認ください");
@@ -81,7 +91,27 @@ export function Board({ topicId }: { topicId?: number }) {
       active = false;
     };
   }, [userKey, popular, topicId, revision]);
+  function requireProfile() {
+    if (profileComplete) return true;
+    setShowMissing(true);
+    setPanelOpen(true);
+    const first = missing[0];
+    requestAnimationFrame(() => {
+      panelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      window.setTimeout(
+        () =>
+          (
+            panelRef.current?.querySelector(
+              `select[data-field="${first}"]`,
+            ) as HTMLSelectElement | null
+          )?.focus({ preventScroll: true }),
+        400,
+      );
+    });
+    return false;
+  }
   async function choose(id: number, c: "A" | "B") {
+    if (!requireProfile()) return;
     setBusy(true);
     note("");
     try {
@@ -94,7 +124,10 @@ export function Board({ topicId }: { topicId?: number }) {
       setBusy(false);
     }
   }
-  async function openTopic(id: number) {
+  async function openTopic(t: Row) {
+    // 投票済の結果を見るのは止めない。未投票は属性が揃うまでパネルへ誘導
+    if (!t.mine && !requireProfile()) return;
+    const id = t.id;
     setOpenId(id);
     setDialogData(undefined);
     setChoice(null);
@@ -113,6 +146,11 @@ export function Board({ topicId }: { topicId?: number }) {
   }
   async function confirmVote() {
     if (openId === null || !choice) return;
+    if (!profileComplete) {
+      closeDialog();
+      requireProfile();
+      return;
+    }
     setBusy(true);
     try {
       await vote({ data: { topicId: openId, userKey, choice, profile } });
@@ -125,14 +163,8 @@ export function Board({ topicId }: { topicId?: number }) {
       setBusy(false);
     }
   }
-  const categories = [
-    "すべて",
-    ...Array.from(new Set((result?.rows ?? []).map((t) => t.category))),
-  ];
   const visible = (result?.rows ?? []).filter(
-    (t) =>
-      (category === "すべて" || t.category === category) &&
-      (status === "all" || (status === "voted") === Boolean(t.mine)),
+    (t) => status === "all" || (status === "voted") === Boolean(t.mine),
   );
   const profileSummary = keys
     .filter((k) => profile[k])
@@ -144,39 +176,63 @@ export function Board({ topicId }: { topicId?: number }) {
       <header>
         <Link to="/">
           <i />
-          あなたは、どっち派？
+          あなたは、どっち？
         </Link>
         {single && <Link to="/">← 一覧へ</Link>}
       </header>
+      <details
+        ref={panelRef}
+        className="profile"
+        open={panelOpen}
+        onToggle={(e) => setPanelOpen(e.currentTarget.open)}
+      >
+        <summary>
+          あなたの属性
+          {profileComplete ? (
+            <span className="profile-state">✓</span>
+          ) : (
+            <span className="profile-state">あと{missing.length}つ</span>
+          )}
+        </summary>
+        <p>属性別の集計に使います。4つすべて選ぶと投票できます。</p>
+        {showMissing && !profileComplete && (
+          <p className="profile-alert" role="alert">
+            投票するには、{missing.map((k) => labels[k]).join("・")}
+            を選んでください。
+          </p>
+        )}
+        <div className="grid">
+          {keys.map((k) => (
+            <label key={k}>
+              {labels[k]}
+              <select
+                data-field={k}
+                className={
+                  showMissing && missing.includes(k) ? "missing" : undefined
+                }
+                aria-invalid={showMissing && missing.includes(k)}
+                value={profile[k] || ""}
+                onChange={(e) => {
+                  const next = { ...profile, [k]: e.target.value };
+                  setProfile(next);
+                  if (
+                    keys.every((x) => next[x] && fields[x].includes(next[x]))
+                  )
+                    setShowMissing(false);
+                  localStorage.setItem("split-profile", JSON.stringify(next));
+                }}
+              >
+                <option value="">未選択</option>
+                {fields[k].map((x) => (
+                  <option key={x}>{x}</option>
+                ))}
+              </select>
+            </label>
+          ))}
+        </div>
+      </details>
       {!single && (
         <>
-          <details>
-            <summary>あなたの属性（任意）</summary>
-            <p>この端末に保存し、次の投票から票と一緒に送信します。</p>
-            <div className="grid">
-              {keys.map((k) => (
-                <label key={k}>
-                  {labels[k]}
-                  <select
-                    value={profile[k] || ""}
-                    onChange={(e) => {
-                      const next = { ...profile, [k]: e.target.value };
-                      setProfile(next);
-                      localStorage.setItem(
-                        "split-profile",
-                        JSON.stringify(next),
-                      );
-                    }}
-                  >
-                    <option value="">未選択</option>
-                    {fields[k].map((x) => (
-                      <option key={x}>{x}</option>
-                    ))}
-                  </select>
-                </label>
-              ))}
-            </div>
-          </details>
           <nav>
             {["新着順", "票数順"].map((x, i) => (
               <button
@@ -194,24 +250,12 @@ export function Board({ topicId }: { topicId?: number }) {
               </button>
             ))}
           </nav>
-          <div className="chips" role="group" aria-label="カテゴリで絞り込み">
-            {categories.map((c) => (
-              <button
-                key={c}
-                className="chip"
-                aria-pressed={category === c}
-                onClick={() => setCategory(c)}
-              >
-                {c}
-              </button>
-            ))}
-          </div>
           <div className="chips" role="group" aria-label="投票状態で絞り込み">
             {(
               [
                 ["all", "すべて"],
                 ["open", "未投票"],
-                ["voted", "投票済み"],
+                ["voted", "投票済"],
               ] as const
             ).map(([v, label]) => (
               <button
@@ -240,10 +284,9 @@ export function Board({ topicId }: { topicId?: number }) {
               <button
                 key={t.id}
                 className="card"
-                onClick={() => openTopic(t.id)}
+                onClick={() => openTopic(t)}
               >
-                <span className="line meta">
-                  <span className="tag">{t.category}</span>
+                <span className="line meta end">
                   <span className="plain">
                     {t.total}票{score !== null && `　真っ二つ度 ${score}`}
                   </span>
@@ -264,7 +307,7 @@ export function Board({ topicId }: { topicId?: number }) {
                       />
                     </span>
                     <span className="mine">
-                      ✓ 投票済み：{t.mine === "A" ? t.aName : t.bName}
+                      ✓ 投票済：{t.mine === "A" ? t.aName : t.bName}
                     </span>
                   </span>
                 ) : (
@@ -277,8 +320,7 @@ export function Board({ topicId }: { topicId?: number }) {
       ) : (
         result?.rows.map((t) => (
           <article key={t.id}>
-            <div className="line meta">
-              <span>{t.category}</span>
+            <div className="line meta end">
               {t.total}票　真っ二つ度 {splitScore(t) ?? "—"}
             </div>
             <h2>
@@ -320,8 +362,7 @@ export function Board({ topicId }: { topicId?: number }) {
         {!dialogRow && <p>読み込み中…</p>}
         {dialogRow && (
           <div className="sheet-body">
-            <div className="line meta">
-              <span>{dialogRow.category}</span>
+            <div className="line meta end">
               {dialogRow.total}票　真っ二つ度 {splitScore(dialogRow) ?? "—"}
             </div>
             <h2>
@@ -362,13 +403,19 @@ export function Board({ topicId }: { topicId?: number }) {
                   {profileSummary &&
                     ` いまの属性（${profileSummary}）が票に付きます。`}
                 </p>
+                {!profileComplete && (
+                  <p className="profile-alert" role="alert">
+                    投票するには、{missing.map((k) => labels[k]).join("・")}
+                    を選んでください。
+                  </p>
+                )}
                 <div className="actions">
                   <button className="cancel" onClick={closeDialog}>
                     キャンセル
                   </button>
                   <button
                     className="confirm"
-                    disabled={!choice || busy}
+                    disabled={!choice || busy || !profileComplete}
                     onClick={confirmVote}
                   >
                     投票する
