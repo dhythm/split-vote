@@ -503,7 +503,7 @@ export function Board({ topicId }: { topicId?: number }) {
     >
       <header>
         <Link to="/">
-          <i />
+          <img src="/icon.png" alt="" />
           あなたは、どっち？
         </Link>
         {phone ? (
