@@ -105,6 +105,33 @@ select {
   width: 100%;
   margin: 6px 0;
 }
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding: 8px 42px 8px 12px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8' fill='none'%3E%3Cpath d='M1.5 1.5 6 6l4.5-4.5' stroke='%236e6c66' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 16px center;
+  background-size: 12px 8px;
+}
+select.missing {
+  border-color: #d64545;
+  background-color: #fff8f8;
+  box-shadow: 0 0 0 2px #d6454522;
+}
+.profile-state {
+  margin-left: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--blue);
+  background: #eef0fc;
+  border-radius: 999px;
+  padding: 2px 10px;
+}
+.profile-alert {
+  color: #b3261e;
+  font-weight: 600;
+}
 button {
   cursor: pointer;
   font-weight: 600;
@@ -142,11 +169,8 @@ nav button {
   font-size: 13px;
   flex-wrap: wrap;
 }
-.meta > span:first-child {
-  background: #eef0fc;
-  color: var(--blue);
-  padding: 3px 11px;
-  border-radius: 999px;
+.meta.end {
+  justify-content: flex-end;
 }
 h2 {
   text-align: center;

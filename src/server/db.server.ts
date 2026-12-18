@@ -86,6 +86,9 @@ export async function cast({
     const value = profile?.[key];
     if (value && fields[key].includes(value)) attrs[key] = value;
   }
+  // 属性別の集計が核なので、4項目が揃っていない票は受け付けない
+  if (keys.some((key) => !attrs[key]))
+    throw Error("属性をすべて選んでください");
   await connection
     .insert(v)
     .values({ ...data, ...attrs })
