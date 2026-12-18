@@ -301,7 +301,7 @@ export function Board({ topicId }: { topicId?: number }) {
               </p>
             )}
             {(single || t.mine) && <Bar {...t} />}
-            <ResultTabs topicId={t.id} aName={t.aName} bName={t.bName} />
+            <ResultTabs groups={result.groups} aName={t.aName} bName={t.bName} />
           </article>
         ))
       )}
@@ -337,7 +337,7 @@ export function Board({ topicId }: { topicId?: number }) {
                 </p>
                 <Bar {...dialogRow} />
                 <ResultTabs
-                  topicId={dialogRow.id}
+                  groups={dialogData.groups}
                   aName={dialogRow.aName}
                   bName={dialogRow.bName}
                 />

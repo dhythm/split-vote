@@ -1,10 +1,15 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import japanMap from "@svg-maps/japan";
 const japan = japanMap as unknown as {
   viewBox: string;
   locations: { name: string; id: string; path: string }[];
 };
-import { mockAge, mockGender, mockPrefs, type Slice } from "./mock";
+
+export type Slice = { label: string; a: number; total: number };
+export type Breakdown = {
+  key: "ageGroup" | "gender" | "residencePref" | "originPref";
+  items: { label: string | null; a: number; total: number }[];
+};
 
 const prefById: Record<string, string> = {
   aichi: "愛知県", akita: "秋田県", aomori: "青森県", chiba: "千葉県",
@@ -64,7 +69,12 @@ function StackBar({ s, aName, bName }: { s: Slice; aName: string; bName: string 
   );
 }
 
+function Collecting() {
+  return <p className="insight">データを集めています。各区分10票以上になると表示されます。</p>;
+}
+
 function AgeView({ data, aName, bName }: { data: Slice[]; aName: string; bName: string }) {
+  if (!data.length) return <Collecting />;
   const hottest = data.reduce((m, s) => (splitOf(s) > splitOf(m) ? s : m), data[0]);
   return (
     <>
@@ -113,6 +123,7 @@ function Donut({ s, aName }: { s: Slice; aName: string }) {
 }
 
 function GenderView({ data, aName, bName }: { data: Slice[]; aName: string; bName: string }) {
+  if (!data.length) return <Collecting />;
   return (
     <>
       <div className="donuts">
@@ -142,10 +153,14 @@ function MapView({
   const topB = [...data].sort((x, y) => pct(x) - pct(y))[0];
   return (
     <>
-      <p className="insight">
-        {aName}が最も強いのは <strong>{topA.label}</strong>（{pct(topA)}%）、
-        {bName}が最も強いのは <strong>{topB.label}</strong>（{100 - pct(topB)}%）
-      </p>
+      {data.length ? (
+        <p className="insight">
+          {aName}が最も強いのは <strong>{topA.label}</strong>（{pct(topA)}%）、
+          {bName}が最も強いのは <strong>{topB.label}</strong>（{100 - pct(topB)}%）
+        </p>
+      ) : (
+        <Collecting />
+      )}
       <div className="map-wrap">
         <svg
           viewBox="92 -2 351 392"
@@ -196,12 +211,14 @@ function MapView({
         <span>{aName}</span>
       </div>
       <p className="map-credit">地図：@svg-maps/japan（CC BY 4.0）</p>
-      <div className="rank">
-        {ranked.slice(0, 5).map((s) => (
-          <StackBar key={s.label} s={s} aName={aName} bName={bName} />
-        ))}
-        <p className="rank-note">票数の多い都道府県 上位5件</p>
-      </div>
+      {data.length > 0 && (
+        <div className="rank">
+          {ranked.slice(0, 5).map((s) => (
+            <StackBar key={s.label} s={s} aName={aName} bName={bName} />
+          ))}
+          <p className="rank-note">票数の多い都道府県 上位5件</p>
+        </div>
+      )}
     </>
   );
 }
@@ -215,19 +232,23 @@ const TABS = [
 type TabId = (typeof TABS)[number]["id"];
 
 export function ResultTabs({
-  topicId,
+  groups,
   aName,
   bName,
 }: {
-  topicId: number;
+  groups: Breakdown[];
   aName: string;
   bName: string;
 }) {
   const [tab, setTab] = useState<TabId>("age");
-  const age = useMemo(() => mockAge(topicId), [topicId]);
-  const gender = useMemo(() => mockGender(topicId), [topicId]);
-  const residence = useMemo(() => mockPrefs(topicId, 37), [topicId]);
-  const origin = useMemo(() => mockPrefs(topicId, 53), [topicId]);
+  const slices = (key: Breakdown["key"]): Slice[] =>
+    (groups.find((g) => g.key === key)?.items ?? [])
+      .filter((i): i is Slice => Boolean(i.label))
+      .map(({ label, a, total }) => ({ label, a, total }));
+  const age = slices("ageGroup");
+  const gender = slices("gender");
+  const residence = slices("residencePref");
+  const origin = slices("originPref");
   return (
     <div className="result-tabs">
       <div className="tab-row" role="tablist" aria-label="分布の切り替え">
@@ -242,7 +263,6 @@ export function ResultTabs({
             {t.label}
           </button>
         ))}
-        <span className="mock-badge">モックデータ（デザイン確認用）</span>
       </div>
       {tab === "age" && <AgeView data={age} aName={aName} bName={bName} />}
       {tab === "gender" && (
