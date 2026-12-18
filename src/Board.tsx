@@ -1,26 +1,123 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { list, detail, vote } from "./api";
+import { list, detail, vote, undo } from "./api";
 import { ResultTabs } from "./ResultTabs";
 import { keys, fields, labels, valid, type Profile } from "./shared";
+import { look } from "./looks";
 const storage = "split-vote-user-key";
 type Result = Awaited<ReturnType<typeof detail>>;
 type Row = Result["rows"][number];
-function Bar({ a, total }: { a: number; total: number }) {
-  if (!total) return <p>まだ投票がありません</p>;
-  const percent = Math.round((a * 100) / total);
+function Field({ t, today = false }: { t: Row; today?: boolean }) {
+  const colors = look(t.slug);
+  const split = t.mine ? (100 * t.a) / t.total : 50;
+  const score = splitScore(t);
+  return (
+    <span className="field">
+      <span
+        className="wash"
+        style={{
+          background: `linear-gradient(90deg,${colors.A.style.background} ${split}%,${colors.B.style.background} ${split}%)`,
+        }}
+      />
+      {today && <span className="today">今日の対決</span>}
+      {(["A", "B"] as const).map((c) => {
+        const side = colors[c];
+        return (
+          <span className="half" key={c} style={{ color: side.style.color }}>
+            <span className="emoji">{side.emoji}</span>
+            <span>
+              {t.mine === c && "✓ "}
+              {c === "A" ? t.aName : t.bName}
+            </span>
+            {t.mine && (
+              <span className="pct">
+                {c === "A" ? Math.round(split) : 100 - Math.round(split)}%
+              </span>
+            )}
+          </span>
+        );
+      })}
+      {score !== null && (
+        <span
+          className="score"
+          style={{
+            left: `clamp(${today ? 50 : 36}px,${split}%,100% - ${today ? 50 : 36}px)`,
+          }}
+        >
+          真っ二つ度<b>{score}</b>
+        </span>
+      )}
+      <span className="count">{t.total ? t.total + "票" : "1票目になる"}</span>
+    </span>
+  );
+}
+type PickSide = "A" | "B";
+function Swipe({
+  t,
+  busy,
+  act,
+}: {
+  t: Row;
+  busy: boolean;
+  act: (c: PickSide | "skip") => void;
+}) {
+  const start = useRef<{ x: number; y: number; id: number } | null>(null);
+  const [{ x, y }, move] = useState({ x: 0, y: 0 });
+  const direction =
+    Math.abs(y) > Math.abs(x) ? (y < 0 ? "skip" : null) : x > 0 ? "B" : "A";
+  function reset() {
+    start.current = null;
+    move({ x: 0, y: 0 });
+  }
+  const colors = look(t.slug);
   return (
     <>
-      <div className="line">
-        <strong>
-          {percent}% · {a}票
-        </strong>
-        <b>
-          {100 - percent}% · {total - a}票
-        </b>
+      <div
+        className="swipe"
+        style={{
+          transform: `translate(${x}px,${y}px) rotate(${x / 10}deg)`,
+          transition: start.current ? "none" : "transform .25s",
+        }}
+        onPointerDown={(e) => {
+          if (busy || !e.isPrimary || e.button !== 0) return;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          start.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
+        }}
+        onPointerMove={(e) => {
+          const s = start.current;
+          if (s?.id === e.pointerId)
+            move({ x: e.clientX - s.x, y: e.clientY - s.y });
+        }}
+        onLostPointerCapture={reset}
+        onPointerCancel={reset}
+        onPointerUp={(e) => {
+          if (start.current?.id !== e.pointerId) return;
+          reset();
+          if (direction && Math.max(Math.abs(x), Math.abs(y)) >= 76)
+            act(direction);
+        }}
+      >
+        <Field t={t} />
+        {direction && Math.max(Math.abs(x), Math.abs(y)) > 12 && (
+          <b className="stamp">
+            {direction === "skip"
+              ? "スキップ"
+              : direction === "A"
+                ? t.aName
+                : t.bName}
+          </b>
+        )}
       </div>
-      <div className="track">
-        <div style={{ width: (100 * a) / total + "%" }} />
+      <div className="controls">
+        <button disabled={busy} style={colors.A.style} onClick={() => act("A")}>
+          ← {t.aName}
+        </button>
+        <button disabled={busy} onClick={() => act("skip")}>
+          ↑ スキップ
+        </button>
+        <button disabled={busy} style={colors.B.style} onClick={() => act("B")}>
+          {t.bName} →
+        </button>
       </div>
     </>
   );
@@ -102,28 +199,63 @@ export function Board({ topicId }: { topicId?: number }) {
         () =>
           (
             panelRef.current?.querySelector(
-              `select[data-field="${first}"]`,
-            ) as HTMLSelectElement | null
+              `[data-field="${first}"]`,
+            ) as HTMLElement | null
           )?.focus({ preventScroll: true }),
         400,
       );
     });
     return false;
   }
-  async function choose(id: number, c: "A" | "B") {
-    if (!requireProfile()) return;
+
+  const [skipped, skip] = useState<number[]>([]);
+  const [last, setLast] = useState<number>();
+  const [flash, setFlash] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setFlash(""), 3500);
+    return () => clearTimeout(timer);
+  }, [flash]);
+  async function change(id: number, c?: PickSide) {
+    if (busy || (c && !requireProfile())) return;
     setBusy(true);
     note("");
     try {
-      await vote({ data: { topicId: id, userKey, choice: c, profile } });
-      setResult(undefined);
-      reload((x) => x + 1);
+      const data = { topicId: id, userKey };
+      if (c) await vote({ data: { ...data, choice: c, profile } });
+      else await undo({ data });
+      setLast(c ? id : undefined);
+      setFlash("");
+      const rows = await list({ data: { userKey, popular } });
+      setResult({ rows, groups: [] });
+      const t = rows.find((r) => r.id === id);
+      if (c && t?.mine) {
+        const a = Math.round((100 * t.a) / t.total);
+        setFlash(t.aName + " " + a + "% ／ " + t.bName + " " + (100 - a) + "%");
+      }
     } catch {
-      note("投票を確認できません。再読み込みしてください。");
+      note("更新を確認できません。再読み込みしてください。");
     } finally {
       setBusy(false);
     }
   }
+  function save(k: (typeof keys)[number], value: string) {
+    const next = { ...profile, [k]: value };
+    setProfile(next);
+    if (
+      !profileComplete &&
+      keys.every((x) => next[x] && fields[x].includes(next[x]))
+    ) {
+      setShowMissing(false);
+      setPanelOpen(false);
+    }
+    localStorage.setItem("split-profile", JSON.stringify(next));
+  }
+  const rows = result?.rows ?? [];
+  const done = rows.filter((t) => t.mine).length;
+  const current = rows.find((t) => !t.mine && !skipped.includes(t.id));
+  const today = [...rows].sort((a, b) => a.id - b.id)[
+    Math.floor((Date.now() + 9 * 3600000) / 86400000) % rows.length
+  ];
   async function openTopic(t: Row) {
     // 投票済の結果を見るのは止めない。未投票は属性が揃うまでパネルへ誘導
     if (!t.mine && !requireProfile()) return;
@@ -154,6 +286,8 @@ export function Board({ topicId }: { topicId?: number }) {
     setBusy(true);
     try {
       await vote({ data: { topicId: openId, userKey, choice, profile } });
+      setLast(undefined);
+      setFlash("");
       setDialogData(await detail({ data: { userKey, topicId: openId } }));
       setResult(undefined);
       reload((x) => x + 1);
@@ -226,37 +360,91 @@ export function Board({ topicId }: { topicId?: number }) {
           </p>
         )}
         <div className="grid">
-          {keys.map((k) => (
-            <label key={k}>
-              {labels[k]}
-              <select
-                data-field={k}
-                className={
-                  showMissing && missing.includes(k) ? "missing" : undefined
-                }
-                aria-invalid={showMissing && missing.includes(k)}
-                value={profile[k] || ""}
-                onChange={(e) => {
-                  const next = { ...profile, [k]: e.target.value };
-                  setProfile(next);
-                  if (
-                    keys.every((x) => next[x] && fields[x].includes(next[x]))
-                  )
-                    setShowMissing(false);
-                  localStorage.setItem("split-profile", JSON.stringify(next));
-                }}
-              >
-                <option value="">未選択</option>
-                {fields[k].map((x) => (
-                  <option key={x}>{x}</option>
-                ))}
-              </select>
-            </label>
-          ))}
+          {keys.map((k) =>
+            k === "ageGroup" || k === "gender" ? (
+              <div key={k} role="group" aria-label={labels[k]}>
+                {labels[k]} {missing.includes(k) && <small>未選択</small>}
+                <div className="chips">
+                  {fields[k].map((x) => (
+                    <button
+                      key={x}
+                      className="chip"
+                      data-field={k}
+                      aria-pressed={profile[k] === x}
+                      onClick={() => save(k, x)}
+                    >
+                      {x}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <label key={k}>
+                {labels[k]}
+                <select
+                  data-field={k}
+                  className={
+                    showMissing && missing.includes(k) ? "missing" : undefined
+                  }
+                  aria-invalid={showMissing && missing.includes(k)}
+                  value={profile[k] || ""}
+                  onChange={(e) => save(k, e.target.value)}
+                >
+                  <option value="">未選択</option>
+                  {fields[k].map((x) => (
+                    <option key={x}>{x}</option>
+                  ))}
+                </select>
+              </label>
+            ),
+          )}
         </div>
       </details>
       {!single && (
         <>
+          {today && (
+            <>
+              <div className="progress">
+                <b>
+                  {done} / {rows.length}
+                </b>
+                <progress value={done} max={rows.length} />
+              </div>
+              <button
+                className="hero duel"
+                disabled={busy}
+                onClick={() => openTopic(today)}
+              >
+                <Field t={today} today />
+              </button>
+              <div className="deck">
+                {current ? (
+                  <Swipe
+                    key={current.id}
+                    t={current}
+                    busy={busy}
+                    act={(c) =>
+                      c === "skip"
+                        ? skip([...skipped, current.id])
+                        : change(current.id, c)
+                    }
+                  />
+                ) : done === rows.length ? (
+                  <p>すべて投票済です</p>
+                ) : (
+                  <button onClick={() => skip([])}>
+                    スキップした対決に戻る
+                  </button>
+                )}
+                <div role="status">{flash}</div>
+                {last !== undefined && (
+                  <button disabled={busy} onClick={() => change(last)}>
+                    いまの1票を取り消す
+                  </button>
+                )}
+              </div>
+            </>
+          )}
           <nav>
             {["新着順", "票数順"].map((x, i) => (
               <button
@@ -302,72 +490,32 @@ export function Board({ topicId }: { topicId?: number }) {
       )}
       {!single ? (
         <div className="cards">
-          {visible.map((t) => {
-            const score = splitScore(t);
-            return (
-              <button
-                key={t.id}
-                className="card"
-                onClick={() => openTopic(t)}
-              >
-                <span className="line meta end">
-                  <span className="plain">
-                    {t.total}票{score !== null && `　真っ二つ度 ${score}`}
-                  </span>
-                </span>
-                <span className="versus">
-                  {t.aName} <small>vs</small> {t.bName}
-                </span>
-                {t.mine ? (
-                  <span className="mini">
-                    <span className="line">
-                      <strong>{Math.round((t.a * 100) / t.total)}%</strong>
-                      <b>{100 - Math.round((t.a * 100) / t.total)}%</b>
-                    </span>
-                    <span className="track">
-                      <span
-                        className="fill"
-                        style={{ width: (100 * t.a) / t.total + "%" }}
-                      />
-                    </span>
-                    <span className="mine">
-                      ✓ 投票済：{t.mine === "A" ? t.aName : t.bName}
-                    </span>
-                  </span>
-                ) : (
-                  <span className="cta">タップして投票 →</span>
-                )}
-              </button>
-            );
-          })}
+          {visible.map((t) => (
+            <button
+              disabled={busy}
+              className="duel"
+              key={t.id}
+              onClick={() => openTopic(t)}
+            >
+              <Field t={t} />
+            </button>
+          ))}
         </div>
       ) : (
-        result?.rows.map((t) => (
+        rows.map((t) => (
           <article key={t.id}>
-            <div className="line meta end">
-              {t.total}票　真っ二つ度 {splitScore(t) ?? "—"}
-            </div>
-            <h2>
-              {t.aName} <small>vs</small> {t.bName}
-            </h2>
-            {!t.mine && (
-              <div className="grid">
-                <button disabled={busy} onClick={() => choose(t.id, "A")}>
-                  {t.aName}
-                </button>
-                <button disabled={busy} onClick={() => choose(t.id, "B")}>
-                  {t.bName}
-                </button>
-              </div>
+            <Field t={t} />
+            {t.mine ? (
+              <ResultTabs
+                groups={result!.groups}
+                aName={t.aName}
+                bName={t.bName}
+              />
+            ) : (
+              <button disabled={busy} onClick={() => openTopic(t)}>
+                選んで投票する
+              </button>
             )}
-            {t.mine && (
-              <p>
-                ✓ あなたの投票　
-                <strong>{t.mine === "A" ? t.aName : t.bName}</strong>
-              </p>
-            )}
-            {(single || t.mine) && <Bar {...t} />}
-            <ResultTabs groups={result.groups} aName={t.aName} bName={t.bName} />
           </article>
         ))
       )}
@@ -386,21 +534,9 @@ export function Board({ topicId }: { topicId?: number }) {
         {!dialogRow && <p>読み込み中…</p>}
         {dialogRow && (
           <div className="sheet-body">
-            <div className="line meta end">
-              {dialogRow.total}票　真っ二つ度 {splitScore(dialogRow) ?? "—"}
-            </div>
-            <h2>
-              {dialogRow.aName} <small>vs</small> {dialogRow.bName}
-            </h2>
             {dialogRow.mine ? (
               <>
-                <p>
-                  ✓ あなたの投票　
-                  <strong>
-                    {dialogRow.mine === "A" ? dialogRow.aName : dialogRow.bName}
-                  </strong>
-                </p>
-                <Bar {...dialogRow} />
+                <Field t={dialogRow} />
                 <ResultTabs
                   groups={dialogData.groups}
                   aName={dialogRow.aName}
@@ -415,18 +551,18 @@ export function Board({ topicId }: { topicId?: number }) {
                     <button
                       key={c}
                       className="option"
+                      style={look(dialogRow.slug)[c].style}
                       aria-pressed={choice === c}
                       onClick={() => setChoice(c)}
                     >
+                      <span className="emoji">
+                        {look(dialogRow.slug)[c].emoji}
+                      </span>
                       {c === "A" ? dialogRow.aName : dialogRow.bName}
                     </button>
                   ))}
                 </div>
-                <p>
-                  選んでから「投票する」を押すまで、投票は確定しません。投票後の変更はできません。
-                  {profileSummary &&
-                    ` いまの属性（${profileSummary}）が票に付きます。`}
-                </p>
+                <p>{profileSummary}</p>
                 {!profileComplete && (
                   <p className="profile-alert" role="alert">
                     投票するには、{missing.map((k) => labels[k]).join("・")}
@@ -476,6 +612,9 @@ export function Board({ topicId }: { topicId?: number }) {
             if (!valid(key) || key === userKey) return;
             localStorage.setItem(storage, key);
             setResult(undefined);
+            setLast(undefined);
+            skip([]);
+            setFlash("");
             setKey(key);
             note("");
             e.currentTarget.reset();

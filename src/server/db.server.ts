@@ -25,6 +25,7 @@ export async function summary({
   return db()
     .select({
       id: t.id,
+      slug: t.slug,
       aName: t.optionA,
       bName: t.optionB,
       category: t.category,
@@ -98,4 +99,9 @@ export async function cast({
     .from(v)
     .where(and(eq(v.topicId, topicId), eq(v.userKey, userKey)))
     .get();
+}
+export async function undo({ userKey, topicId }: RequestData) {
+  await db()
+    .delete(v)
+    .where(and(eq(v.topicId, topicId), eq(v.userKey, userKey)));
 }
