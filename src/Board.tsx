@@ -7,7 +7,15 @@ import { look } from "./looks";
 const storage = "split-vote-user-key";
 type Result = Awaited<ReturnType<typeof detail>>;
 type Row = Result["rows"][number];
-function Field({ t, today = false }: { t: Row; today?: boolean }) {
+function Field({
+  t,
+  today = false,
+  pick,
+}: {
+  t: Row;
+  pick?: (c: PickSide) => void;
+  today?: boolean;
+}) {
   const colors = look(t.slug);
   const split = t.mine ? (100 * t.a) / t.total : 50;
   const score = splitScore(t);
@@ -16,7 +24,8 @@ function Field({ t, today = false }: { t: Row; today?: boolean }) {
       <span
         className="wash"
         style={{
-          background: `linear-gradient(90deg,${colors.A.style.background} ${split}%,${colors.B.style.background} ${split}%)`,
+          background: `linear-gradient(90deg,${colors.A.style.background} 50%,${colors.B.style.background} 50%)`,
+          transform: `translateX(${(split - 50) / 2}%)`,
         }}
       />
       {today && <span className="today">今日の対決</span>}
@@ -48,19 +57,52 @@ function Field({ t, today = false }: { t: Row; today?: boolean }) {
         </span>
       )}
       <span className="count">{t.total ? t.total + "票" : "1票目になる"}</span>
+      {!t.mine &&
+        pick &&
+        (["A", "B"] as const).map((c) => (
+          <button
+            key={c}
+            className={"vote-side " + c}
+            aria-label={(c === "A" ? t.aName : t.bName) + "に投票"}
+            onClick={() => pick(c)}
+          />
+        ))}
     </span>
   );
 }
 type PickSide = "A" | "B";
 function Swipe({
   t,
-  busy,
   act,
 }: {
   t: Row;
-  busy: boolean;
+
   act: (c: PickSide | "skip") => void;
 }) {
+  const card = useRef<HTMLDivElement>(null);
+  function play(c: PickSide | "skip") {
+    const node = card.current;
+    if (node && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const copy = node.cloneNode(true) as HTMLElement;
+      Object.assign(copy.style, {
+        position: "absolute",
+        inset: "0",
+        height: node.offsetHeight + "px",
+        pointerEvents: "none",
+        zIndex: 2,
+      });
+      node.parentElement!.appendChild(copy);
+      const end =
+        c === "skip"
+          ? "translateY(-100%)"
+          : "translateX(" + (c === "A" ? -110 : 110) + "%)";
+      copy.animate(
+        [{ transform: node.style.transform }, { transform: end, opacity: 0 }],
+        180,
+      ).onfinish = () => copy.remove();
+    }
+    act(c);
+  }
   const start = useRef<{ x: number; y: number; id: number } | null>(null);
   const [{ x, y }, move] = useState({ x: 0, y: 0 });
   const direction =
@@ -73,13 +115,14 @@ function Swipe({
   return (
     <>
       <div
+        ref={card}
         className="swipe"
         style={{
           transform: `translate(${x}px,${y}px) rotate(${x / 10}deg)`,
           transition: start.current ? "none" : "transform .25s",
         }}
         onPointerDown={(e) => {
-          if (busy || !e.isPrimary || e.button !== 0) return;
+          if (!e.isPrimary || e.button !== 0) return;
           e.currentTarget.setPointerCapture(e.pointerId);
           start.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
         }}
@@ -94,7 +137,7 @@ function Swipe({
           if (start.current?.id !== e.pointerId) return;
           reset();
           if (direction && Math.max(Math.abs(x), Math.abs(y)) >= 76)
-            act(direction);
+            play(direction);
         }}
       >
         <Field t={t} />
@@ -109,13 +152,11 @@ function Swipe({
         )}
       </div>
       <div className="controls">
-        <button disabled={busy} style={colors.A.style} onClick={() => act("A")}>
+        <button style={colors.A.style} onClick={() => play("A")}>
           ← {t.aName}
         </button>
-        <button disabled={busy} onClick={() => act("skip")}>
-          ↑ スキップ
-        </button>
-        <button disabled={busy} style={colors.B.style} onClick={() => act("B")}>
+        <button onClick={() => play("skip")}>↑ スキップ</button>
+        <button style={colors.B.style} onClick={() => play("B")}>
           {t.bName} →
         </button>
       </div>
@@ -133,13 +174,13 @@ export function Board({ topicId }: { topicId?: number }) {
   const [profile, setProfile] = useState<Profile>({});
   const [popular, sort] = useState(false);
   const [result, setResult] = useState<Result>();
-  const [busy, setBusy] = useState(false);
+
   const [message, note] = useState("");
-  const [revision, reload] = useState(0);
+
   const [status, setStatus] = useState<"all" | "open" | "voted">("all");
-  const [openId, setOpenId] = useState<number | null>(null);
+
   const [dialogData, setDialogData] = useState<Result>();
-  const [choice, setChoice] = useState<"A" | "B" | null>(null);
+
   const [panelOpen, setPanelOpen] = useState(true);
   const [showMissing, setShowMissing] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -187,7 +228,7 @@ export function Board({ topicId }: { topicId?: number }) {
     return () => {
       active = false;
     };
-  }, [userKey, popular, topicId, revision]);
+  }, [userKey, popular, topicId]);
   function requireProfile() {
     if (profileComplete) return true;
     setShowMissing(true);
@@ -215,28 +256,93 @@ export function Board({ topicId }: { topicId?: number }) {
     const timer = setTimeout(() => setFlash(""), 3500);
     return () => clearTimeout(timer);
   }, [flash]);
-  async function change(id: number, c?: PickSide) {
-    if (busy || (c && !requireProfile())) return;
-    setBusy(true);
-    note("");
-    try {
+  const [mobile, setMobile] = useState(false);
+  const [history, setHistory] = useState(false);
+  const [front, setFront] = useState<number>();
+  const pending = useRef(new Map<number, Promise<Row>>());
+  const [sending, setSending] = useState(false);
+  useEffect(() => {
+    const query = matchMedia("(max-width: 720px)");
+    const sync = () => setMobile(query.matches);
+    sync();
+    query.addEventListener("change", sync);
+    return () => query.removeEventListener("change", sync);
+  }, []);
+  const phone = mobile && !single;
+  const deck = phone && !history;
+  function replaceRow(row: Row) {
+    setResult(
+      (old) =>
+        old && {
+          ...old,
+          rows: old.rows.map((t) => (t.id === row.id ? row : t)),
+        },
+    );
+  }
+  function change(id: number, c?: PickSide) {
+    const row = rows.find((t) => t.id === id);
+    if (!row || Boolean(row.mine) === Boolean(c) || (c && !requireProfile()))
+      return;
+    const next = {
+      ...row,
+      mine: c ?? null,
+      total: row.total + (c ? 1 : -1),
+      a: row.a + Number(c === "A") - Number(row.mine === "A"),
+    };
+    replaceRow(next);
+    setFront(c ? undefined : id);
+    setLast(c ? id : undefined);
+    setSending(true);
+    // 同じ対決だけ直列化し、最後に確定した状態を次の操作へ渡す。
+    const previous = pending.current.get(id) ?? Promise.resolve(row);
+    const task: Promise<Row> = previous.then(async (confirmed) => {
       const data = { topicId: id, userKey };
-      if (c) await vote({ data: { ...data, choice: c, profile } });
-      else await undo({ data });
-      setLast(c ? id : undefined);
-      setFlash("");
-      const rows = await list({ data: { userKey, popular } });
-      setResult({ rows, groups: [] });
-      const t = rows.find((r) => r.id === id);
-      if (c && t?.mine) {
-        const a = Math.round((100 * t.a) / t.total);
-        setFlash(t.aName + " " + a + "% ／ " + t.bName + " " + (100 - a) + "%");
+      let saved = next;
+      try {
+        if (c) {
+          const response = await vote({
+            data: { ...data, choice: c, profile },
+          });
+          if (!response) throw Error();
+          saved = {
+            ...next,
+            mine: response.choice,
+            a: next.a - Number(c === "A") + Number(response.choice === "A"),
+          };
+        } else await undo({ data });
+      } catch {
+        saved = confirmed;
+        setFlash(
+          row.aName +
+            " ／ " +
+            row.bName +
+            "：" +
+            (c ? "投票" : "取り消し") +
+            "に失敗しました",
+        );
       }
-    } catch {
-      note("更新を確認できません。再読み込みしてください。");
-    } finally {
-      setBusy(false);
-    }
+      if (pending.current.get(id) === task) {
+        if (single && saved.mine) {
+          try {
+            const updated = await detail({ data });
+            if (pending.current.get(id) === task) setResult(updated);
+          } catch {
+            note("内訳を読み込めませんでした。");
+          }
+          if (pending.current.get(id) !== task) return saved;
+        }
+        pending.current.delete(id);
+        setSending(pending.current.size > 0);
+        replaceRow(saved);
+        if (!saved.mine) setLast((old) => (old === id ? undefined : old));
+        else if (!c) {
+          skip((ids) => ids.filter((x) => x !== id));
+          setLast((old) => old ?? id);
+        }
+      }
+      return saved;
+    });
+    pending.current.set(id, task);
   }
   function save(k: (typeof keys)[number], value: string) {
     const next = { ...profile, [k]: value };
@@ -252,91 +358,104 @@ export function Board({ topicId }: { topicId?: number }) {
   }
   const rows = result?.rows ?? [];
   const done = rows.filter((t) => t.mine).length;
-  const current = rows.find((t) => !t.mine && !skipped.includes(t.id));
+  const current =
+    rows.find((t) => t.id === front && !t.mine && !skipped.includes(t.id)) ??
+    rows.find((t) => !t.mine && !skipped.includes(t.id));
   const today = [...rows].sort((a, b) => a.id - b.id)[
     Math.floor((Date.now() + 9 * 3600000) / 86400000) % rows.length
   ];
+
+  const dialogRequest = useRef(0);
   async function openTopic(t: Row) {
-    // 投票済の結果を見るのは止めない。未投票は属性が揃うまでパネルへ誘導
-    if (!t.mine && !requireProfile()) return;
-    const id = t.id;
-    setOpenId(id);
+    const request = ++dialogRequest.current;
     setDialogData(undefined);
-    setChoice(null);
     dialogRef.current?.showModal();
     try {
-      setDialogData(await detail({ data: { userKey, topicId: id } }));
+      const saved = await pending.current.get(t.id);
+      if (request !== dialogRequest.current) return;
+      if (saved && !saved.mine) return closeDialog();
+      const data = await detail({ data: { userKey, topicId: t.id } });
+      if (request === dialogRequest.current) setDialogData(data);
     } catch {
+      if (request !== dialogRequest.current) return;
+      closeDialog();
       note("読み込めませんでした。再読み込みしてください。");
     }
   }
   function closeDialog() {
+    dialogRequest.current++;
     dialogRef.current?.close();
-    setOpenId(null);
-    setDialogData(undefined);
-    setChoice(null);
   }
-  async function confirmVote() {
-    if (openId === null || !choice) return;
-    if (!profileComplete) {
-      closeDialog();
-      requireProfile();
-      return;
-    }
-    setBusy(true);
-    try {
-      await vote({ data: { topicId: openId, userKey, choice, profile } });
-      setLast(undefined);
-      setFlash("");
-      setDialogData(await detail({ data: { userKey, topicId: openId } }));
-      setResult(undefined);
-      reload((x) => x + 1);
-    } catch {
-      note("投票を確認できません。再読み込みしてください。");
-    } finally {
-      setBusy(false);
-    }
+  function duel(t: Row, hero = false) {
+    return (
+      <div key={t.id} className={hero ? "hero duel" : "duel"}>
+        <Field t={t} today={hero} pick={(c) => change(t.id, c)} />
+        {t.mine && (
+          <div className="vote-actions">
+            {!single && <button onClick={() => openTopic(t)}>内訳</button>}
+            <button onClick={() => change(t.id)}>取り消す</button>
+          </div>
+        )}
+      </div>
+    );
   }
-  const visible = (result?.rows ?? []).filter(
-    (t) => status === "all" || (status === "voted") === Boolean(t.mine),
+  const visible = (result?.rows ?? []).filter((t) =>
+    phone
+      ? Boolean(t.mine)
+      : status === "all" || (status === "voted") === Boolean(t.mine),
   );
-  const profileSummary = keys
-    .filter((k) => profile[k])
-    .map((k) => `${labels[k]}：${profile[k]}`)
-    .join(" / ");
   const dialogRow = dialogData?.rows[0];
   return (
-    <main className={single ? "" : "wide"}>
+    <main
+      className={
+        single
+          ? ""
+          : deck && profileComplete && !panelOpen
+            ? "wide playing"
+            : "wide"
+      }
+    >
       <header>
         <Link to="/">
           <i />
           あなたは、どっち？
         </Link>
-        <span className="header-links">
-          {single && <Link to="/">← 一覧へ</Link>}
-          <a
-            href="https://github.com/dhythm/split-vote/issues/new?template=topic-proposal.yml"
-            target="_blank"
-            rel="noreferrer"
-            title="GitHubアカウントが必要です"
-          >
-            対決を提案
-          </a>
-          <a
-            className="github"
-            href="https://github.com/dhythm/split-vote"
-            target="_blank"
-            rel="noreferrer"
-            aria-label="GitHubリポジトリ"
-          >
-            <svg viewBox="0 0 16 16" width="22" height="22" aria-hidden="true">
-              <path
-                fill="currentColor"
-                d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.06-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"
-              />
-            </svg>
-          </a>
-        </span>
+        {phone ? (
+          <button className="chip" onClick={() => setHistory(!history)}>
+            {history ? "スワイプ" : "投票済"}
+          </button>
+        ) : (
+          <span className="header-links">
+            {single && <Link to="/">← 一覧へ</Link>}
+            <a
+              href="https://github.com/dhythm/split-vote/issues/new?template=topic-proposal.yml"
+              target="_blank"
+              rel="noreferrer"
+              title="GitHubアカウントが必要です"
+            >
+              対決を提案
+            </a>
+            <a
+              className="github"
+              href="https://github.com/dhythm/split-vote"
+              target="_blank"
+              rel="noreferrer"
+              aria-label="GitHubリポジトリ"
+            >
+              <svg
+                viewBox="0 0 16 16"
+                width="22"
+                height="22"
+                aria-hidden="true"
+              >
+                <path
+                  fill="currentColor"
+                  d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.06-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"
+                />
+              </svg>
+            </a>
+          </span>
+        )}
       </header>
       <details
         ref={panelRef}
@@ -400,7 +519,7 @@ export function Board({ topicId }: { topicId?: number }) {
           )}
         </div>
       </details>
-      {!single && (
+      {!single && (!phone || (deck && profileComplete && !panelOpen)) && (
         <>
           {today && (
             <>
@@ -410,111 +529,113 @@ export function Board({ topicId }: { topicId?: number }) {
                 </b>
                 <progress value={done} max={rows.length} />
               </div>
-              <button
-                className="hero duel"
-                disabled={busy}
-                onClick={() => openTopic(today)}
-              >
-                <Field t={today} today />
-              </button>
-              <div className="deck">
-                {current ? (
-                  <Swipe
-                    key={current.id}
-                    t={current}
-                    busy={busy}
-                    act={(c) =>
-                      c === "skip"
-                        ? skip([...skipped, current.id])
-                        : change(current.id, c)
-                    }
-                  />
-                ) : done === rows.length ? (
-                  <p>すべて投票済です</p>
-                ) : (
-                  <button onClick={() => skip([])}>
-                    スキップした対決に戻る
-                  </button>
-                )}
-                <div role="status">{flash}</div>
-                {last !== undefined && (
-                  <button disabled={busy} onClick={() => change(last)}>
-                    いまの1票を取り消す
-                  </button>
-                )}
-              </div>
+              {!phone ? (
+                duel(today, true)
+              ) : (
+                <div className="deck">
+                  {current ? (
+                    <Swipe
+                      key={current.id}
+                      t={current}
+
+                      act={(c) =>
+                        c === "skip"
+                          ? skip([...skipped, current.id])
+                          : change(current.id, c)
+                      }
+                    />
+                  ) : done === rows.length ? (
+                    <div>
+                      <h2>投票完了</h2>
+                      <button onClick={() => setHistory(true)}>
+                        結果を見る
+                      </button>
+                    </div>
+                  ) : (
+                    <button onClick={() => skip([])}>
+                      スキップした{rows.length - done}件を再開
+                    </button>
+                  )}
+
+                  <div className="undo">
+                    {last !== undefined && (
+                      <button onClick={() => change(last)}>
+                        いまの1票を取り消す
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
             </>
           )}
-          <nav>
-            {["新着順", "票数順"].map((x, i) => (
-              <button
-                key={x}
-                disabled={busy}
-                aria-pressed={popular === !!i}
-                onClick={() => {
-                  if (popular !== !!i) {
-                    setResult(undefined);
-                    sort(!!i);
-                  }
-                }}
+          {!phone && (
+            <>
+              <nav>
+                {["新着順", "票数順"].map((x, i) => (
+                  <button
+                    key={x}
+                    disabled={sending}
+                    aria-pressed={popular === !!i}
+                    onClick={() => {
+                      if (popular !== !!i) {
+                        setResult(undefined);
+                        sort(!!i);
+                      }
+                    }}
+                  >
+                    {x}
+                  </button>
+                ))}
+              </nav>
+              <div
+                className="chips"
+                role="group"
+                aria-label="投票状態で絞り込み"
               >
-                {x}
-              </button>
-            ))}
-          </nav>
-          <div className="chips" role="group" aria-label="投票状態で絞り込み">
-            {(
-              [
-                ["all", "すべて"],
-                ["open", "未投票"],
-                ["voted", "投票済"],
-              ] as const
-            ).map(([v, label]) => (
-              <button
-                key={v}
-                className="chip ghost"
-                aria-pressed={status === v}
-                onClick={() => setStatus(v)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+                {(
+                  [
+                    ["all", "すべて"],
+                    ["open", "未投票"],
+                    ["voted", "投票済"],
+                  ] as const
+                ).map(([v, label]) => (
+                  <button
+                    key={v}
+                    className="chip ghost"
+                    aria-pressed={status === v}
+                    onClick={() => setStatus(v)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}{" "}
         </>
+      )}
+      {flash && (
+        <div className="toast" role="alert">
+          {flash}
+        </div>
       )}
       {message && <p role="alert">{message}</p>}
       {!result && !message && <p>読み込み中…</p>}
       {result?.rows.length === 0 && <p>トピックがありません</p>}
-      {!single && result && visible.length === 0 && (
+      {!single && !deck && result && visible.length === 0 && (
         <p>条件に合うトピックがありません</p>
       )}
-      {!single ? (
-        <div className="cards">
-          {visible.map((t) => (
-            <button
-              disabled={busy}
-              className="duel"
-              key={t.id}
-              onClick={() => openTopic(t)}
-            >
-              <Field t={t} />
-            </button>
-          ))}
-        </div>
+      {deck ? null : !single ? (
+        <div className="cards">{visible.map((t) => duel(t))}</div>
       ) : (
         rows.map((t) => (
           <article key={t.id}>
-            <Field t={t} />
-            {t.mine ? (
+            {duel(t)}
+            {t.mine && !sending && (
               <ResultTabs
                 groups={result!.groups}
                 aName={t.aName}
                 bName={t.bName}
               />
-            ) : (
-              <button disabled={busy} onClick={() => openTopic(t)}>
-                選んで投票する
-              </button>
             )}
           </article>
         ))
@@ -526,110 +647,81 @@ export function Board({ topicId }: { topicId?: number }) {
           if (e.target === e.currentTarget) closeDialog();
         }}
         onClose={() => {
-          setOpenId(null);
+          dialogRequest.current++;
           setDialogData(undefined);
-          setChoice(null);
         }}
       >
-        {!dialogRow && <p>読み込み中…</p>}
-        {dialogRow && (
-          <div className="sheet-body">
-            {dialogRow.mine ? (
-              <>
-                <Field t={dialogRow} />
-                <ResultTabs
-                  groups={dialogData.groups}
-                  aName={dialogRow.aName}
-                  bName={dialogRow.bName}
-                />
-                <button onClick={closeDialog}>閉じる</button>
-              </>
-            ) : (
-              <>
-                <div className="options">
-                  {(["A", "B"] as const).map((c) => (
-                    <button
-                      key={c}
-                      className="option"
-                      style={look(dialogRow.slug)[c].style}
-                      aria-pressed={choice === c}
-                      onClick={() => setChoice(c)}
-                    >
-                      <span className="emoji">
-                        {look(dialogRow.slug)[c].emoji}
-                      </span>
-                      {c === "A" ? dialogRow.aName : dialogRow.bName}
-                    </button>
-                  ))}
-                </div>
-                <p>{profileSummary}</p>
-                {!profileComplete && (
-                  <p className="profile-alert" role="alert">
-                    投票するには、{missing.map((k) => labels[k]).join("・")}
-                    を選んでください。
-                  </p>
-                )}
-                <div className="actions">
-                  <button className="cancel" onClick={closeDialog}>
-                    キャンセル
-                  </button>
-                  <button
-                    className="confirm"
-                    disabled={!choice || busy || !profileComplete}
-                    onClick={confirmVote}
-                  >
-                    投票する
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
-        )}
+        <div className="sheet-body">
+          {!dialogRow && <p>読み込み中…</p>}
+          {dialogRow && (
+            <>
+              <Field t={dialogRow} />
+              <ResultTabs
+                groups={dialogData.groups}
+                aName={dialogRow.aName}
+                bName={dialogRow.bName}
+              />
+              <button
+                onClick={() => {
+                  closeDialog();
+                  change(dialogRow.id);
+                }}
+              >
+                取り消す
+              </button>
+            </>
+          )}
+          <button onClick={closeDialog}>閉じる</button>
+        </div>
       </dialog>
-      <details>
-        <summary>ユーザーキー・履歴の引き継ぎ</summary>
-        <p>
-          このキーで投票や履歴の確認ができます。他人に共有せず、変更前に控えてください。
-        </p>
-        <code>{userKey}</code>
-        <button
-          onClick={async (e) => {
-            const button = e.currentTarget;
-            try {
-              await navigator.clipboard.writeText(userKey);
-              button.textContent = "コピーしました";
-            } catch {
-              button.textContent = "手動でコピーしてください";
-            }
-          }}
-        >
-          コピー
-        </button>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            const key = String(new FormData(e.currentTarget).get("key")).trim();
-            if (!valid(key) || key === userKey) return;
-            localStorage.setItem(storage, key);
-            setResult(undefined);
-            setLast(undefined);
-            skip([]);
-            setFlash("");
-            setKey(key);
-            note("");
-            e.currentTarget.reset();
-          }}
-        >
-          <input
-            name="key"
-            required
-            pattern="sv_[0-9a-f]{32}"
-            placeholder="別端末のキーを入力"
-            aria-label="別端末のキー"
-          />
-          <button disabled={busy}>キーを変更して履歴を復元</button>
-        </form>
-      </details>
+      {!deck && (
+        <details>
+          <summary>ユーザーキー・履歴の引き継ぎ</summary>
+          <p>
+            このキーで投票や履歴の確認ができます。他人に共有せず、変更前に控えてください。
+          </p>
+          <code>{userKey}</code>
+          <button
+            onClick={async (e) => {
+              const button = e.currentTarget;
+              try {
+                await navigator.clipboard.writeText(userKey);
+                button.textContent = "コピーしました";
+              } catch {
+                button.textContent = "手動でコピーしてください";
+              }
+            }}
+          >
+            コピー
+          </button>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const key = String(
+                new FormData(e.currentTarget).get("key"),
+              ).trim();
+              if (!valid(key) || key === userKey) return;
+              localStorage.setItem(storage, key);
+              setResult(undefined);
+              setLast(undefined);
+              skip([]);
+              setFlash("");
+              setKey(key);
+              note("");
+              e.currentTarget.reset();
+            }}
+          >
+            <input
+              name="key"
+              required
+              pattern="sv_[0-9a-f]{32}"
+              placeholder="別端末のキーを入力"
+              aria-label="別端末のキー"
+            />
+            <button disabled={sending}>キーを変更して履歴を復元</button>
+          </form>
+        </details>
+      )}
     </main>
   );
 }
