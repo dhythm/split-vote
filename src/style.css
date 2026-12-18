@@ -59,14 +59,15 @@ header > a:first-child {
 .header-links .github {
   color: inherit;
 }
-i {
-  background: var(--blue);
-  border-right: 12px solid #f2b8c6;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  margin-right: 9px;
-  transform: rotate(25deg);
+header > a:first-child img {
+  height: 34px;
+  width: auto;
+  margin-right: 8px;
+}
+@media (max-width: 360px) {
+  header > a:first-child {
+    font-size: 17px;
+  }
 }
 h1 {
   font-size: clamp(23px, 5vw, 32px);
@@ -834,7 +835,7 @@ progress {
     .playing header > a:first-child {
       font-size: 14px;
     }
-    .playing header i,
+    .playing header > a:first-child img,
     .playing .profile-state,
     .swipe:not(.result-card) .count {
       display: none;
