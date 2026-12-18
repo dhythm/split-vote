@@ -4,6 +4,11 @@ title: "対決提案: "
 labels: ["対決提案"]
 body:
   - type: input
+    id: stem
+    attributes:
+      label: 前置き（任意）
+      placeholder: 目玉焼きには
+  - type: input
     id: option-a
     attributes:
       label: 選択肢A

@@ -26,6 +26,7 @@ export async function summary({
     .select({
       id: t.id,
       slug: t.slug,
+      stem: t.stem,
       aName: t.optionA,
       bName: t.optionB,
       category: t.category,

@@ -582,18 +582,43 @@ progress {
 .emoji:empty {
   display: none;
 }
-.pct {
-  font-size: 34px;
+.field .half {
+  container-type: inline-size;
+  min-width: 0;
 }
-.field:has(.pct) .half > span:not(.emoji) {
-  background: #fffbf1;
-  color: #191410;
-  border-radius: 12px;
-  padding: 3px 8px;
+.choice-name {
+  text-wrap: balance;
+}
+.field:has(.pct) .wash {
+  filter: none;
+  transition: none;
+}
+.field:has(.pct) .half {
+  position: relative;
+  padding: 46px 6px 84px;
+  gap: 6px;
+  font-size: 23px;
+}
+.field:has(.pct) .emoji {
+  font-size: min(76px, 78cqi);
+}
+.pct {
+  font-size: min(74px, 48cqi);
+  letter-spacing: -0.05em;
+  line-height: 1;
+  white-space: nowrap;
+}
+.pct small {
+  color: inherit;
+  font-size: 0.41em;
+}
+.mine {
+  position: absolute;
+  bottom: 54px;
+  font-size: 18px;
 }
 .today,
 .score,
-.count,
 .stamp {
   position: absolute;
   background: #fffbf1;
@@ -621,12 +646,11 @@ progress {
   font-size: 25px;
 }
 .count {
-  bottom: 14px;
-}
-.score + .count {
-  bottom: auto;
-  top: 10px;
-  font-size: 11px;
+  position: absolute;
+  bottom: 16px;
+  right: 16px;
+  font-size: 12px;
+  font-weight: 700;
 }
 .hero .field {
   min-height: 530px;
@@ -637,6 +661,16 @@ progress {
 .hero .half {
   font-size: clamp(32px, 4vw, 54px);
   padding: 70px 38px 110px;
+}
+.hero .field:has(.pct) .half {
+  padding-block: 70px 116px;
+  font-size: 36px;
+}
+.hero .field:has(.pct) .emoji {
+  font-size: min(128px, 70cqi);
+}
+.hero .mine {
+  bottom: 86px;
 }
 .hero .emoji {
   font-size: 160px;
@@ -706,8 +740,8 @@ progress {
     box-shadow: 0 6px 24px #19141033;
   }
   .controls {
-    display: grid;
-    grid-template-columns: 1fr auto 1fr;
+    display: flex;
+    justify-content: center;
     gap: 6px;
     font-size: 14px;
   }
@@ -763,7 +797,7 @@ progress {
     flex: 1;
     min-height: 0;
     display: grid;
-    grid-template-rows: minmax(0, 1fr) auto 46px;
+    grid-template-rows: minmax(0, 1fr) auto;
     align-items: center;
     gap: 6px;
   }
@@ -782,10 +816,6 @@ progress {
     padding: 5px;
     overflow-wrap: anywhere;
   }
-  .undo button {
-    background: transparent;
-    font-size: 14px;
-  }
   @media (max-height: 540px) {
     .playing {
       display: grid;
@@ -798,7 +828,7 @@ progress {
     }
     .playing header i,
     .playing .profile-state,
-    .swipe .count {
+    .swipe:not(.result-card) .count {
       display: none;
     }
     .playing .profile {
@@ -854,6 +884,95 @@ progress {
   gap: 8px;
 }
 .vote-actions button {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  color: inherit;
   font-size: 14px;
   padding: 6px 12px;
+}
+@media (max-width: 720px) {
+  .playing .deck:has(.result-card) {
+    grid-template-rows: minmax(300px, 1fr) auto auto;
+    overflow-y: auto;
+  }
+  .deck .result-card {
+    padding: 0;
+    min-height: 300px;
+    touch-action: pan-y;
+    color: inherit;
+  }
+  .result-card .field:has(.pct) .half {
+    padding-block: 36px 84px;
+    gap: 4px;
+  }
+  .result-card .field:has(.pct) .emoji {
+    font-size: min(15vw, 8dvh);
+  }
+  .deck .next {
+    min-height: 50px;
+    background: var(--blue);
+    color: white;
+  }
+  .controls button {
+    min-width: 110px;
+  }
+  .header-links {
+    justify-content: center;
+    margin-block: 16px;
+  }
+}
+
+.stem {
+  position: absolute;
+  inset: 13px 0 auto;
+  font-size: 18px;
+  background-clip: text;
+  color: transparent;
+  pointer-events: none;
+}
+.today + .stem {
+  top: 58px;
+  font-size: 24px;
+}
+.hero .field:has(.stem) .half {
+  padding-top: 98px;
+}
+.swipe .field:has(.stem) .half {
+  padding-top: 42px;
+}
+@media (forced-colors: active) {
+  .stem {
+    color: CanvasText;
+  }
+}
+
+.cards .field {
+  height: 332px;
+}
+.cards .field .half {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 66px 58px 54px;
+  place-items: center;
+  align-content: start;
+  padding: 50px 4px 0;
+  gap: 6px;
+  font-size: 20px;
+}
+.cards .field .half .emoji {
+  font-size: min(56px, 78cqi);
+}
+.cards .choice-name {
+  grid-row: 2;
+  line-height: 1.15;
+}
+.cards .pct {
+  grid-row: 3;
+  font-size: min(54px, 48cqi);
+}
+.cards .mine {
+  bottom: 56px;
+  left: 50%;
+  transform: translateX(-50%);
 }
