@@ -67,3 +67,13 @@ npx wrangler d1 migrations apply DB --remote
 npx wrangler d1 execute DB --remote --file=seed.sql
 npx wrangler deploy
 ```
+
+### GitHub Actions からのデプロイ
+
+main への push で `.github/workflows/deploy.yml` が build → D1 migration → seed → `wrangler deploy` を実行します。seed は既存 slug をスキップするので、新しいトピックは seed.sql に足してマージするだけで本番に入ります。
+
+必要なリポジトリシークレットは3つです。
+
+- `CLOUDFLARE_API_TOKEN` — Cloudflare の API トークン（テンプレート「Edit Cloudflare Workers」に Account > D1 > Edit を追加）
+- `CLOUDFLARE_ACCOUNT_ID` — `npx wrangler whoami` で確認
+- `CLOUDFLARE_D1_DATABASE_ID` — `npx wrangler d1 list` で確認。ワークフローがビルド前に wrangler.jsonc の仮IDと差し替えるので、本番IDをコミットする必要はありません
