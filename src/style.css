@@ -40,9 +40,19 @@ strong,
 small {
   color: var(--blue);
 }
-header a:first-child {
+header > a:first-child {
   font-size: 20px;
   font-weight: 700;
+  color: inherit;
+}
+.header-links {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.header-links .github {
   color: inherit;
 }
 i {

@@ -1,0 +1,36 @@
+name: 対決を提案
+description: 「あなたは、どっち？」に追加してほしい二択
+title: "対決提案: "
+labels: ["対決提案"]
+body:
+  - type: input
+    id: option-a
+    attributes:
+      label: 選択肢A
+      placeholder: きのこの山
+    validations:
+      required: true
+  - type: input
+    id: option-b
+    attributes:
+      label: 選択肢B
+      placeholder: たけのこの里
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: なぜ面白いか／どう割れそうか
+    validations:
+      required: false
+  - type: checkboxes
+    id: axes
+    attributes:
+      label: 属性で差が出そうな軸
+      options:
+        - label: 年代
+        - label: 性別
+        - label: 居住地
+        - label: 出身地
+    validations:
+      required: false
