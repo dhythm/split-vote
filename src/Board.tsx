@@ -42,6 +42,7 @@ function Field({
       )}
       {(["A", "B"] as const).map((c) => {
         const side = colors[c];
+        const percent = c === "A" ? Math.round(split) : 100 - Math.round(split);
         const name = c === "A" ? t.aName : t.bName;
         const length = Array.from(name).length;
         const columns = length > 7 ? Math.ceil(length / 2) : length;
@@ -60,14 +61,19 @@ function Field({
             <span
               className="choice-name"
               style={{
-                fontSize: `clamp(13px, ${98 / Math.max(columns, 1)}cqi, 1em)`,
+                fontSize: `min(${98 / Math.max(columns, 1)}cqi, 1em)`,
               }}
             >
               {name}
             </span>
             {t.mine && (
-              <span className="pct">
-                {c === "A" ? Math.round(split) : 100 - Math.round(split)}
+              <span
+                className="pct"
+                style={{
+                  fontSize: `min(${percent >= 100 ? 38 : 48}cqi, max(24px, calc(var(--pct-size) * ${0.48 + 0.52 * Math.min(percent / 47, 1) ** 2})))`,
+                }}
+              >
+                {percent}
                 <small>%</small>
               </span>
             )}
