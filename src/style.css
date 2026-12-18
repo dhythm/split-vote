@@ -365,14 +365,6 @@ dialog.sheet {
   background: #26282e;
   color: white;
 }
-.mock-badge {
-  font-size: 11px;
-  color: #c77f0a;
-  background: #fdf3e0;
-  padding: 3px 9px;
-  border-radius: 999px;
-  margin-left: auto;
-}
 .insight {
   background: #eef0fc;
   border-radius: 10px;
