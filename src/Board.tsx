@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { list, detail, vote, undo } from "./api";
+import { list, detail, vote, undo, restoreProfile } from "./api";
 import { ResultTabs } from "./ResultTabs";
 import { keys, fields, labels, valid, type Profile } from "./shared";
 import { look } from "./looks";
@@ -106,18 +106,30 @@ function Field({
 }
 type PickSide = "A" | "B";
 function Swipe({
+  first,
   t,
   act,
 }: {
   t: Row;
 
+  first: boolean;
   act: (c: PickSide | "skip") => void;
 }) {
   const card = useRef<HTMLDivElement>(null);
+  const [hint, setHint] = useState(first);
+  useEffect(() => {
+    const node = card.current!;
+    function preventMove(event: TouchEvent) {
+      if (event.cancelable) event.preventDefault();
+    }
+    node.addEventListener("touchmove", preventMove, { passive: false });
+    return () => node.removeEventListener("touchmove", preventMove);
+  }, []);
   function play(c: PickSide | "skip") {
     const node = card.current;
     if (node && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
       const copy = node.cloneNode(true) as HTMLElement;
+      copy.classList.remove("nudge");
       Object.assign(copy.style, {
         position: "absolute",
         inset: "0",
@@ -141,6 +153,9 @@ function Swipe({
   const [{ x, y }, move] = useState({ x: 0, y: 0 });
   const direction =
     Math.abs(y) > Math.abs(x) ? (y < 0 ? "skip" : null) : x > 0 ? "B" : "A";
+  const distance = Math.max(Math.abs(x), Math.abs(y));
+  const active = distance > 12 ? direction : null;
+  const ready = distance >= 76;
   function reset() {
     start.current = null;
     move({ x: 0, y: 0 });
@@ -149,13 +164,14 @@ function Swipe({
     <>
       <div
         ref={card}
-        className="swipe"
+        className={hint && first ? "swipe nudge" : "swipe"}
         style={{
           transform: `translate(${x}px,${y}px) rotate(${x / 10}deg)`,
           transition: start.current ? "none" : "transform .25s",
         }}
         onPointerDown={(e) => {
           if (!e.isPrimary || e.button !== 0) return;
+          setHint(false);
           e.currentTarget.setPointerCapture(e.pointerId);
           start.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
         }}
@@ -169,21 +185,28 @@ function Swipe({
         onPointerUp={(e) => {
           if (start.current?.id !== e.pointerId) return;
           reset();
-          if (direction && Math.max(Math.abs(x), Math.abs(y)) >= 76)
+          if (direction && ready)
             play(direction);
         }}
       >
         <Field t={t} />
-        {direction && Math.max(Math.abs(x), Math.abs(y)) > 12 && (
-          <b className="stamp">
+        {active && (
+          <b className={ready ? "stamp ready" : "stamp"}>
             {direction === "skip"
               ? "スキップ"
-              : (t.stem ?? "") + (direction === "A" ? t.aName : t.bName)}
+              : direction === "A" ? "← " + t.aName : t.bName + " →"}
           </b>
         )}
       </div>
-      <div className="controls">
-        <button onClick={() => play("skip")}>↑ スキップ</button>
+      <div>
+        <div className="swipe-hints" data-side={active} data-ready={ready}>
+          <span>← <span>{t.aName}</span></span>
+          <strong>スワイプ<br />して投票</strong>
+          <span><span>{t.bName}</span> →</span>
+        </div>
+        <div className="controls">
+          <button onClick={() => play("skip")}>↑ スキップ</button>
+        </div>
       </div>
     </>
   );
@@ -285,6 +308,7 @@ export function Board({ topicId }: { topicId?: number }) {
   const [history, setHistory] = useState(false);
   const [front, setFront] = useState<number>();
   const pending = useRef(new Map<number, Promise<Row>>());
+  const [restoring, setRestoring] = useState(false);
   const [sending, setSending] = useState(false);
   useEffect(() => {
     const query = matchMedia("(max-width: 720px)");
@@ -370,7 +394,9 @@ export function Board({ topicId }: { topicId?: number }) {
     pending.current.set(id, task);
   }
   function save(k: (typeof keys)[number], value: string) {
-    const next = { ...profile, [k]: value };
+    saveProfile({ ...profile, [k]: value });
+  }
+  function saveProfile(next: Profile) {
     setProfile(next);
     if (
       !profileComplete &&
@@ -460,6 +486,7 @@ export function Board({ topicId }: { topicId?: number }) {
   );
   return (
     <main
+      inert={restoring}
       className={
         single
           ? ""
@@ -564,20 +591,32 @@ export function Board({ topicId }: { topicId?: number }) {
             コピー
           </button>
           <form
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
               const key = String(
                 new FormData(e.currentTarget).get("key"),
               ).trim();
               if (!valid(key) || key === userKey) return;
-              localStorage.setItem(storage, key);
+              const form = e.currentTarget;
+              setRestoring(true);
+              try {
+                const restored = await restoreProfile({ data: { userKey: key } });
+                if (Object.keys(restored).length)
+                  saveProfile({ ...profile, ...restored });
+                localStorage.setItem(storage, key);
+              } catch {
+                note("復元できませんでした。もう一度お試しください。");
+                return;
+              } finally {
+                setRestoring(false);
+              }
               setResult(undefined);
               setResultId(undefined);
               skip([]);
               setFlash("");
               setKey(key);
               note("");
-              e.currentTarget.reset();
+              form.reset();
             }}
           >
             <input
@@ -629,6 +668,7 @@ export function Board({ topicId }: { topicId?: number }) {
                   ) : current ? (
                     <Swipe
                       key={current.id}
+                      first={!done && !skipped.length}
                       t={current}
 
                       act={(c) =>

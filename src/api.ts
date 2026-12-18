@@ -43,3 +43,8 @@ export const vote = createServerFn({ method: "POST" })
 export const undo = createServerFn({ method: "POST" })
   .validator(topic)
   .handler(async ({ data }) => (await import("./server/db.server")).undo(data));
+export const restoreProfile = createServerFn({ method: "POST" })
+  .validator(identity)
+  .handler(async ({ data }) =>
+    (await import("./server/db.server")).latestProfile(data.userKey),
+  );

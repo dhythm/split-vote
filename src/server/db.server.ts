@@ -106,3 +106,23 @@ export async function undo({ userKey, topicId }: RequestData) {
     .delete(v)
     .where(and(eq(v.topicId, topicId), eq(v.userKey, userKey)));
 }
+
+export async function latestProfile(userKey: string): Promise<Profile> {
+  const [row] = await db()
+    .select({
+      ageGroup: v.ageGroup,
+      gender: v.gender,
+      residencePref: v.residencePref,
+      originPref: v.originPref,
+    })
+    .from(v)
+    .where(eq(v.userKey, userKey))
+    .orderBy(desc(v.createdAt), desc(v.id))
+    .limit(1);
+  const profile: Profile = {};
+  for (const key of keys) {
+    const value = row?.[key];
+    if (value && fields[key].includes(value)) profile[key] = value;
+  }
+  return profile;
+}
