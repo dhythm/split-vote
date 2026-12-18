@@ -591,6 +591,7 @@ progress {
   min-width: 0;
 }
 .choice-name {
+  max-width: 100%;
   text-wrap: balance;
 }
 .field:has(.pct) .wash {
@@ -607,9 +608,9 @@ progress {
   font-size: min(76px, 78cqi);
 }
 .pct {
-  font-size: min(74px, 48cqi);
+  --pct-size: 74px;
   letter-spacing: -0.05em;
-  line-height: 1;
+  line-height: min(var(--pct-size), 48cqi);
   white-space: nowrap;
 }
 .pct small {
@@ -914,7 +915,7 @@ progress {
     gap: 4px;
   }
   .result-card .field:has(.pct) .emoji {
-    font-size: min(15vw, 8dvh);
+    font-size: min(15vw, 8dvh, 78cqi);
   }
   .deck .next {
     min-height: 50px;
@@ -976,7 +977,7 @@ progress {
 }
 .cards .pct {
   grid-row: 3;
-  font-size: min(54px, 48cqi);
+  --pct-size: 54px;
 }
 .cards .mine {
   bottom: 56px;
