@@ -48,3 +48,9 @@ export const restoreProfile = createServerFn({ method: "POST" })
   .handler(async ({ data }) =>
     (await import("./server/db.server")).latestProfile(data.userKey),
   );
+
+export const topicName = createServerFn({ method: "GET" })
+  .validator((id: number) => (Number.isSafeInteger(id) && id > 0 ? id : null))
+  .handler(async ({ data }) =>
+    data === null ? null : (await import("./server/db.server")).topicName(data),
+  );

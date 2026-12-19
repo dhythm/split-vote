@@ -1036,3 +1036,41 @@ progress {
     75% { transform: translateX(12px) rotate(1.2deg); }
   }
 }
+
+button.field {
+  width: 100%;
+  padding: 0;
+}
+.breakdown-hint {
+  position: absolute;
+  bottom: 12px;
+  left: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 64px;
+  height: 26px;
+  border-radius: 20px;
+  background: #fffbf1;
+  color: #191410;
+  font-size: 12px;
+  font-weight: 700;
+}
+@media (prefers-reduced-motion: no-preference) {
+  button.field {
+    transition: transform 150ms ease;
+  }
+  @media (hover: hover) {
+    button.field:hover {
+      transform: translateY(-2px);
+    }
+  }
+  button.field:active {
+    transform: scale(.985);
+  }
+}
+button.field:is(:hover, :active, :focus-visible) .breakdown-hint {
+  background: #191410;
+  color: #fffbf1;
+}

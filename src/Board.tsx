@@ -4,6 +4,15 @@ import { list, detail, vote, undo, restoreProfile } from "./api";
 import { ResultTabs } from "./ResultTabs";
 import { keys, fields, labels, valid, type Profile } from "./shared";
 import { look } from "./looks";
+function readSkipped(key: string): number[] {
+  try {
+    const ids = JSON.parse(localStorage.getItem("split-vote-skipped:" + key) ?? "[]");
+    return Array.isArray(ids) ? ids.filter(Number.isSafeInteger) : [];
+  } catch {
+    return [];
+  }
+}
+
 const storage = "split-vote-user-key";
 type Result = Awaited<ReturnType<typeof detail>>;
 type Row = Result["rows"][number];
@@ -11,17 +20,26 @@ function Field({
   t,
   today = false,
   pick,
+  onOpen,
 }: {
   t: Row;
+  onOpen?: () => void;
   pick?: (c: PickSide) => void;
   today?: boolean;
 }) {
+  const Card = onOpen ? "button" : "span";
+  const scoreMin = onOpen ? (today ? 130 : 115) : today ? 50 : 36;
   const colors = look(t.slug);
   const split = t.mine ? (100 * t.a) / t.total : 50;
   const boundary = Math.max(32, Math.min(68, split));
   const score = t.total >= 10 ? splitScore(t) : null;
   return (
-    <span className="field">
+    <Card
+      className="field"
+      type={onOpen ? "button" : undefined}
+      onClick={onOpen}
+      aria-label={onOpen ? `${t.stem ?? ""}${t.aName} vs ${t.bName}の内訳を見る` : undefined}
+    >
       <span
         className="wash"
         style={{
@@ -85,7 +103,7 @@ function Field({
         <span
           className="score"
           style={{
-            left: `clamp(${today ? 50 : 36}px,${boundary}%,100% - ${today ? 50 : 36}px)`,
+            left: `clamp(${scoreMin}px,${boundary}%,100% - ${today ? 50 : 36}px)`,
           }}
         >
           真っ二つ度<b>{score}</b>
@@ -107,7 +125,15 @@ function Field({
             onClick={() => pick(c)}
           />
         ))}
-    </span>
+      {onOpen && (
+        <span className="breakdown-hint" aria-hidden="true">
+          <svg width="12" height="12" viewBox="0 0 12 12">
+            <path d="M2 11V6 M6 11V1 M10 11V4" stroke="currentColor" strokeWidth="2" />
+          </svg>
+          内訳 ›
+        </span>
+      )}
+    </Card>
   );
 }
 type PickSide = "A" | "B";
@@ -250,6 +276,7 @@ export function Board({ topicId }: { topicId?: number }) {
         key = "sv_" + crypto.randomUUID().replaceAll("-", "");
         localStorage.setItem(storage, key);
       }
+      if (topicId === undefined) skip(readSkipped(key));
       setKey(key);
       const saved: Profile =
         JSON.parse(localStorage.getItem("split-profile") || "{}") || {};
@@ -311,7 +338,7 @@ export function Board({ topicId }: { topicId?: number }) {
     return () => clearTimeout(timer);
   }, [flash]);
   const [mobile, setMobile] = useState(false);
-  const [history, setHistory] = useState(false);
+  const [showHistory, setHistory] = useState(false);
   const [front, setFront] = useState<number>();
   const pending = useRef(new Map<number, Promise<Row>>());
   const [restoring, setRestoring] = useState(false);
@@ -324,7 +351,14 @@ export function Board({ topicId }: { topicId?: number }) {
     return () => query.removeEventListener("change", sync);
   }, []);
   const phone = mobile && !single;
-  const deck = phone && !history;
+  useEffect(() => {
+    if (!userKey || single) return;
+    try {
+      localStorage.setItem("split-vote-skipped:" + userKey, JSON.stringify(skipped));
+    } catch {
+      // 保存できない環境でもセッション中はスキップできる。
+    }
+  }, [userKey, single, skipped]);
   function replaceRow(row: Row) {
     setResult(
       (old) =>
@@ -344,6 +378,10 @@ export function Board({ topicId }: { topicId?: number }) {
       total: row.total + (c ? 1 : -1),
       a: row.a + Number(c === "A") - Number(row.mine === "A"),
     };
+    if (phone && history && !c) {
+      setHistory(true);
+      skip((ids) => ids.filter((x) => x !== id));
+    }
     replaceRow(next);
     setFront(c ? undefined : id);
     if (deck) setResultId(c ? id : undefined);
@@ -446,10 +484,14 @@ export function Board({ topicId }: { topicId?: number }) {
   function duel(t: Row, hero = false) {
     return (
       <div key={t.id} className={hero ? "hero duel" : "duel"}>
-        <Field t={t} today={hero} pick={(c) => change(t.id, c)} />
-        {t.mine && (
+        <Field
+          t={t}
+          today={hero}
+          pick={(c) => change(t.id, c)}
+          onOpen={t.mine && !single ? () => openTopic(t) : undefined}
+        />
+        {t.mine && single && (
           <div className="vote-actions">
-            {!single && <button onClick={() => openTopic(t)}>内訳</button>}
             <button onClick={() => change(t.id)}>取り消す</button>
           </div>
         )}
@@ -463,6 +505,10 @@ export function Board({ topicId }: { topicId?: number }) {
   );
   const dialogRow = dialogData?.rows[0];
   const voted = rows.find((t) => t.id === resultId && t.mine);
+  const skippedCount = rows.filter((t) => !t.mine && skipped.includes(t.id)).length;
+  const hasCard = Boolean(current || voted);
+  const history = Boolean(result) && (showHistory || !hasCard);
+  const deck = phone && !history;
   const links = (
     <span className="header-links">
       {single && <Link to="/">← 一覧へ</Link>}
@@ -506,7 +552,7 @@ export function Board({ topicId }: { topicId?: number }) {
           <img src="/icon.png" alt="" />
           あなたは、どっち？
         </Link>
-        {phone ? (
+        {phone ? hasCard && (
           <button className="chip" onClick={() => setHistory(!history)}>
             {history ? "スワイプ" : "投票済"}
           </button>
@@ -618,7 +664,8 @@ export function Board({ topicId }: { topicId?: number }) {
               }
               setResult(undefined);
               setResultId(undefined);
-              skip([]);
+              skip(single ? [] : readSkipped(key));
+              setHistory(false);
               setFlash("");
               setKey(key);
               note("");
@@ -683,19 +730,7 @@ export function Board({ topicId }: { topicId?: number }) {
                           : change(current.id, c)
                       }
                     />
-                  ) : done === rows.length ? (
-                    <div>
-                      <h2>投票完了</h2>
-                      <button onClick={() => setHistory(true)}>
-                        結果を見る
-                      </button>
-                      {links}
-                    </div>
-                  ) : (
-                    <button onClick={() => skip([])}>
-                      スキップした{rows.length - done}件を再開
-                    </button>
-                  )}
+                  ) : null}
                 </div>
               )}
             </>
@@ -753,7 +788,19 @@ export function Board({ topicId }: { topicId?: number }) {
       {message && <p role="alert">{message}</p>}
       {!result && !message && <p>読み込み中…</p>}
       {result?.rows.length === 0 && <p>トピックがありません</p>}
-      {!single && !deck && result && visible.length === 0 && (
+      {phone && history && skippedCount > 0 && (
+        <button
+          className="chip"
+          onClick={() => {
+            skip([]);
+            setResultId(undefined);
+            setHistory(false);
+          }}
+        >
+          スキップした{skippedCount}件に投票する
+        </button>
+      )}
+      {!single && !deck && result && visible.length === 0 && (!phone || (rows.length > 0 && !skippedCount)) && (
         <p>条件に合うトピックがありません</p>
       )}
       {phone && history && links}
