@@ -43,6 +43,9 @@ export async function summary({
 }
 export async function details(data: RequestData) {
   const rows = await summary(data);
+  if ((rows[0]?.total ?? 0) < 10) {
+    return { rows, groups: keys.map((key) => ({ key, items: [] })) };
+  }
   const groups = await Promise.all(
     keys.map(async (key) => {
       const col = v[key];
@@ -50,8 +53,7 @@ export async function details(data: RequestData) {
         .select({ label: col, ...counts })
         .from(v)
         .where(and(eq(v.topicId, data.topicId), isNotNull(col)))
-        .groupBy(col)
-        .having(sql`${total} >= 10`);
+        .groupBy(col);
       return {
         key,
         items: items.sort(

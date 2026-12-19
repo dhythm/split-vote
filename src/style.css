@@ -163,11 +163,11 @@ button[aria-pressed="true"] {
 button:disabled {
   opacity: 0.65;
 }
-article button:first-child {
+article button:first-child:where(:not(.tab)) {
   background: var(--blue);
   color: white;
 }
-article button:first-child:active {
+article button:first-child:where(:not(.tab)):active {
   background: #191410;
 }
 nav {
@@ -365,31 +365,33 @@ dialog.sheet {
 .stack-total {
   color: #9b978e;
 }
+.choice-key, .stack-values {
+  display: grid;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  align-items: center;
+}
+.choice-key {
+  grid-template-columns: 1fr 1fr;
+  overflow-wrap: anywhere;
+  margin: 12px 0;
+}
+.choice-key span:last-child, .stack-values span:last-child {
+  text-align: right;
+}
+.stack-values {
+  grid-template-columns: 4em 1fr 4em;
+  color: #5b2333;
+}
+.stack-values span:first-child {
+  color: #4658d6;
+}
 .stack-bar {
   display: flex;
-  height: 28px;
-  border-radius: 8px;
-  overflow: hidden;
-  font-size: 12px;
-  font-weight: 600;
-}
-.stack-a {
-  background: var(--blue);
-  color: white;
-  display: flex;
-  align-items: center;
-  padding: 0 9px;
-  white-space: nowrap;
-  overflow: hidden;
-}
-.stack-b {
   background: #f2b8c6;
-  color: #5b2333;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  padding: 0 9px;
-  white-space: nowrap;
+  height: 14px;
+  border-radius: 8px;
   overflow: hidden;
 }
 .donuts {
@@ -410,11 +412,7 @@ dialog.sheet {
 .donut-pct {
   font-size: 19px;
   font-weight: 700;
-  fill: #191410;
-}
-.donut-name {
-  font-size: 9px;
-  fill: #6e6c66;
+  fill: #4658d6;
 }
 .tilemap {
   display: grid;
