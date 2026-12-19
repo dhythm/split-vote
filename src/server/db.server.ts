@@ -128,3 +128,12 @@ export async function latestProfile(userKey: string): Promise<Profile> {
   }
   return profile;
 }
+
+export async function topicName(topicId: number) {
+  const row = await db()
+    .select({ stem: t.stem, optionA: t.optionA, optionB: t.optionB })
+    .from(t)
+    .where(eq(t.id, topicId))
+    .get();
+  return row ?? null;
+}
