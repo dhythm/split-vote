@@ -28,10 +28,11 @@ const prefById: Record<string, string> = {
 
 const A = "#4658D6";
 const B = "#F2B8C6";
+const MIDPOINT = "#CDC4EF";
 const NEUTRAL = "#E9E5DC";
 
 function mix(shareA: number) {
-  // 0%=B色, 50%=ニュートラル, 100%=A色 の3点補間
+  // 0%=B色, 50%=薄紫, 100%=A色 の3点補間
   const hex = (c: string) => [
     parseInt(c.slice(1, 3), 16),
     parseInt(c.slice(3, 5), 16),
@@ -39,7 +40,7 @@ function mix(shareA: number) {
   ];
   const [ar, ag, ab] = hex(A);
   const [br, bg, bb] = hex(B);
-  const [nr, ng, nb] = hex(NEUTRAL);
+  const [nr, ng, nb] = hex(MIDPOINT);
   const t = shareA / 100;
   const f = (x: number, n: number, y: number) =>
     Math.round(t < 0.5 ? x + (n - x) * (t * 2) : n + (y - n) * ((t - 0.5) * 2));
@@ -49,7 +50,7 @@ const pct = (s: Slice) => Math.round((s.a * 100) / s.total);
 const splitOf = (s: Slice) =>
   Math.round(100 - Math.abs(pct(s) - 50) * 2);
 
-function StackBar({ s, aName, bName }: { s: Slice; aName: string; bName: string }) {
+function StackBar({ s }: { s: Slice }) {
   const p = pct(s);
   return (
     <div className="stack-row">
@@ -57,24 +58,22 @@ function StackBar({ s, aName, bName }: { s: Slice; aName: string; bName: string 
         <span className="stack-label">{s.label}</span>
         <span className="stack-total">{s.total}票</span>
       </div>
-      <div className="stack-bar">
-        <div className="stack-a" style={{ width: p + "%" }}>
-          {p >= 18 && `${aName} ${p}%`}
+      <div className="stack-values">
+        <span>{p}%</span>
+        <div className="stack-bar">
+          <div style={{ width: p + "%", background: A }} />
         </div>
-        <div className="stack-b" style={{ width: 100 - p + "%" }}>
-          {100 - p >= 18 && `${100 - p}% ${bName}`}
-        </div>
+        <span>{100 - p}%</span>
       </div>
     </div>
   );
 }
 
 function Collecting() {
-  return <p className="insight">データを集めています。各区分10票以上になると表示されます。</p>;
+  return <p className="insight">一定数のデータが集まるまで集計中です。</p>;
 }
 
-function AgeView({ data, aName, bName }: { data: Slice[]; aName: string; bName: string }) {
-  if (!data.length) return <Collecting />;
+function AgeView({ data }: { data: Slice[] }) {
   const hottest = data.reduce((m, s) => (splitOf(s) > splitOf(m) ? s : m), data[0]);
   return (
     <>
@@ -83,13 +82,13 @@ function AgeView({ data, aName, bName }: { data: Slice[]; aName: string; bName: 
         {splitOf(hottest)}）
       </p>
       {data.map((s) => (
-        <StackBar key={s.label} s={s} aName={aName} bName={bName} />
+        <StackBar key={s.label} s={s} />
       ))}
     </>
   );
 }
 
-function Donut({ s, aName }: { s: Slice; aName: string }) {
+function Donut({ s }: { s: Slice }) {
   const p = pct(s);
   const r = 34;
   const c = 2 * Math.PI * r;
@@ -108,11 +107,8 @@ function Donut({ s, aName }: { s: Slice; aName: string }) {
           transform="rotate(-90 42 42)"
           strokeLinecap="butt"
         />
-        <text x="42" y="40" textAnchor="middle" className="donut-pct">
+        <text x="42" y="49" textAnchor="middle" className="donut-pct">
           {p}%
-        </text>
-        <text x="42" y="56" textAnchor="middle" className="donut-name">
-          {aName}
         </text>
       </svg>
       <figcaption>
@@ -122,17 +118,16 @@ function Donut({ s, aName }: { s: Slice; aName: string }) {
   );
 }
 
-function GenderView({ data, aName, bName }: { data: Slice[]; aName: string; bName: string }) {
-  if (!data.length) return <Collecting />;
+function GenderView({ data }: { data: Slice[] }) {
   return (
     <>
       <div className="donuts">
         {data.map((s) => (
-          <Donut key={s.label} s={s} aName={aName} />
+          <Donut key={s.label} s={s} />
         ))}
       </div>
       {data.map((s) => (
-        <StackBar key={s.label} s={s} aName={aName} bName={bName} />
+        <StackBar key={s.label} s={s} />
       ))}
     </>
   );
@@ -153,13 +148,12 @@ function MapView({
   const topB = [...data].sort((x, y) => pct(x) - pct(y))[0];
   return (
     <>
-      {data.length ? (
+      {topA !== topB && (
         <p className="insight">
           {aName}が最も強いのは <strong>{topA.label}</strong>（{pct(topA)}%）、
           {bName}が最も強いのは <strong>{topB.label}</strong>（{100 - pct(topB)}%）
         </p>
-      ) : (
-        <Collecting />
+
       )}
       <div className="map-wrap">
         <svg
@@ -202,21 +196,13 @@ function MapView({
           </svg>
         </div>
       </div>
-      <div className="legend">
-        <span>{bName}</span>
-        <span
-          className="legend-bar"
-          style={{ background: `linear-gradient(90deg, ${B}, ${NEUTRAL}, ${A})` }}
-        />
-        <span>{aName}</span>
-      </div>
       <p className="map-credit">地図：@svg-maps/japan（CC BY 4.0）</p>
       {data.length > 0 && (
         <div className="rank">
-          {ranked.slice(0, 5).map((s) => (
-            <StackBar key={s.label} s={s} aName={aName} bName={bName} />
+          {ranked.map((s) => (
+            <StackBar key={s.label} s={s} />
           ))}
-          <p className="rank-note">票数の多い都道府県 上位5件</p>
+          <p className="rank-note">都道府県別（票数順）</p>
         </div>
       )}
     </>
@@ -243,12 +229,14 @@ export function ResultTabs({
   const [tab, setTab] = useState<TabId>("age");
   const slices = (key: Breakdown["key"]): Slice[] =>
     (groups.find((g) => g.key === key)?.items ?? [])
-      .filter((i): i is Slice => Boolean(i.label))
+      .filter((i): i is Slice => Boolean(i.label) && i.total > 0)
       .map(({ label, a, total }) => ({ label, a, total }));
-  const age = slices("ageGroup");
-  const gender = slices("gender");
-  const residence = slices("residencePref");
-  const origin = slices("originPref");
+  const data = slices(({
+    age: "ageGroup",
+    gender: "gender",
+    residence: "residencePref",
+    origin: "originPref",
+  } as const)[tab]);
   return (
     <div className="result-tabs">
       <div className="tab-row" role="tablist" aria-label="分布の切り替え">
@@ -264,14 +252,19 @@ export function ResultTabs({
           </button>
         ))}
       </div>
-      {tab === "age" && <AgeView data={age} aName={aName} bName={bName} />}
-      {tab === "gender" && (
-        <GenderView data={gender} aName={aName} bName={bName} />
+      {!data.length ? (
+        <Collecting />
+      ) : (
+        <>
+          <div className="choice-key">
+            <span><b style={{ color: A }}>●</b> {aName}</span>
+            <span><b style={{ color: B }}>●</b> {bName}</span>
+          </div>
+          {tab === "age" ? <AgeView data={data} /> :
+            tab === "gender" ? <GenderView data={data} /> :
+            <MapView data={data} aName={aName} bName={bName} />}
+        </>
       )}
-      {tab === "residence" && (
-        <MapView data={residence} aName={aName} bName={bName} />
-      )}
-      {tab === "origin" && <MapView data={origin} aName={aName} bName={bName} />}
     </div>
   );
 }
