@@ -812,6 +812,7 @@ export function Board({ topicId }: { topicId?: number }) {
             {duel(t)}
             {t.mine && !sending && (
               <ResultTabs
+                slug={t.slug}
                 groups={result!.groups}
                 aName={t.aName}
                 bName={t.bName}
@@ -837,6 +838,7 @@ export function Board({ topicId }: { topicId?: number }) {
             <>
               <Field t={dialogRow} />
               <ResultTabs
+                slug={dialogRow.slug}
                 groups={dialogData.groups}
                 aName={dialogRow.aName}
                 bName={dialogRow.bName}
