@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { look } from "./looks";
+import { mapScale, textColor } from "./resultColors";
+import { type CSSProperties, useState } from "react";
 import japanMap from "@svg-maps/japan";
 const japan = japanMap as unknown as {
   viewBox: string;
@@ -26,26 +28,10 @@ const prefById: Record<string, string> = {
   yamagata: "山形県", yamaguchi: "山口県", yamanashi: "山梨県",
 };
 
-const A = "#4658D6";
-const B = "#F2B8C6";
-const MIDPOINT = "#CDC4EF";
+const A = "var(--surface-a)";
+const B = "var(--surface-b)";
 const NEUTRAL = "#E9E5DC";
 
-function mix(shareA: number) {
-  // 0%=B色, 50%=薄紫, 100%=A色 の3点補間
-  const hex = (c: string) => [
-    parseInt(c.slice(1, 3), 16),
-    parseInt(c.slice(3, 5), 16),
-    parseInt(c.slice(5, 7), 16),
-  ];
-  const [ar, ag, ab] = hex(A);
-  const [br, bg, bb] = hex(B);
-  const [nr, ng, nb] = hex(MIDPOINT);
-  const t = shareA / 100;
-  const f = (x: number, n: number, y: number) =>
-    Math.round(t < 0.5 ? x + (n - x) * (t * 2) : n + (y - n) * ((t - 0.5) * 2));
-  return `rgb(${f(br, nr, ar)},${f(bg, ng, ag)},${f(bb, nb, ab)})`;
-}
 const pct = (s: Slice) => Math.round((s.a * 100) / s.total);
 const splitOf = (s: Slice) =>
   Math.round(100 - Math.abs(pct(s) - 50) * 2);
@@ -61,7 +47,9 @@ function StackBar({ s }: { s: Slice }) {
       <div className="stack-values">
         <span>{p}%</span>
         <div className="stack-bar">
-          <div style={{ width: p + "%", background: A }} />
+          <div style={{ width: p + "%", background: A,
+            boxShadow: p > 0 && p < 100 ? "1px 0 white" : undefined,
+          }} />
         </div>
         <span>{100 - p}%</span>
       </div>
@@ -134,10 +122,12 @@ function GenderView({ data }: { data: Slice[] }) {
 }
 
 function MapView({
+  mix,
   data,
   aName,
   bName,
 }: {
+  mix: (shareA: number) => string;
   data: Slice[];
   aName: string;
   bName: string;
@@ -210,22 +200,33 @@ function MapView({
 }
 
 const TABS = [
-  { id: "age", label: "年代別" },
-  { id: "gender", label: "性別別" },
-  { id: "residence", label: "居住地別" },
-  { id: "origin", label: "出身地別" },
+  { id: "age", label: "年代" },
+  { id: "gender", label: "性別" },
+  { id: "residence", label: "居住地" },
+  { id: "origin", label: "出身地" },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
 
 export function ResultTabs({
+  slug,
   groups,
   aName,
   bName,
 }: {
+  slug: string;
   groups: Breakdown[];
   aName: string;
   bName: string;
 }) {
+  const cards = look(slug);
+  const a = cards.A.style.background;
+  const b = cards.B.style.background;
+  const colors = {
+    "--surface-a": a,
+    "--surface-b": b,
+    "--text-a": textColor(a),
+    "--text-b": textColor(b),
+  } as CSSProperties;
   const [tab, setTab] = useState<TabId>("age");
   const slices = (key: Breakdown["key"]): Slice[] =>
     (groups.find((g) => g.key === key)?.items ?? [])
@@ -238,7 +239,7 @@ export function ResultTabs({
     origin: "originPref",
   } as const)[tab]);
   return (
-    <div className="result-tabs">
+    <div className="result-tabs" style={colors}>
       <div className="tab-row" role="tablist" aria-label="分布の切り替え">
         {TABS.map((t) => (
           <button
@@ -262,7 +263,7 @@ export function ResultTabs({
           </div>
           {tab === "age" ? <AgeView data={data} /> :
             tab === "gender" ? <GenderView data={data} /> :
-            <MapView data={data} aName={aName} bName={bName} />}
+            <MapView mix={mapScale(a, b)} data={data} aName={aName} bName={bName} />}
         </>
       )}
     </div>
