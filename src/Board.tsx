@@ -1,3 +1,7 @@
+import {
+  ArrowLeft, ArrowRight, ArrowUp, ChartNoAxesColumn, Check, ChevronRight,
+  Menu, Minus, Plus, Share, Undo2, X,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { list, detail, vote, undo, restoreProfile } from "./api";
@@ -94,7 +98,7 @@ function Field({
                 <small>%</small>
               </span>
             )}
-            {t.mine === c && <span className="mine">✓</span>}
+            {t.mine === c && <span className="mine"><Check size="1em" strokeWidth={3} /></span>}
           </span>
         );
       })}
@@ -117,10 +121,8 @@ function Field({
         ))}
       {onOpen && (
         <span className="breakdown-hint" aria-hidden="true">
-          <svg width="12" height="12" viewBox="0 0 12 12">
-            <path d="M2 11V6 M6 11V1 M10 11V4" stroke="currentColor" strokeWidth="2" />
-          </svg>
-          内訳 ›
+          <ChartNoAxesColumn size={12} strokeWidth={3} />
+          内訳<ChevronRight size={12} />
         </span>
       )}
     </Card>
@@ -216,18 +218,18 @@ function Swipe({
           <b className={ready ? "stamp ready" : "stamp"}>
             {direction === "skip"
               ? "スキップ"
-              : direction === "A" ? "← " + t.aName : t.bName + " →"}
+              : direction === "A" ? <><ArrowLeft size="1em" /> {t.aName}</> : <>{t.bName} <ArrowRight size="1em" /></>}
           </b>
         )}
       </div>
       <div>
         <div className="swipe-hints" data-side={active} data-ready={ready}>
-          <span>← <span>{t.aName}</span></span>
+          <span><ArrowLeft size="1em" /><span>{t.aName}</span></span>
           <strong>スワイプ<br />して投票</strong>
-          <span><span>{t.bName}</span> →</span>
+          <span><span>{t.bName}</span><ArrowRight size="1em" /></span>
         </div>
         <div className="controls">
-          <button onClick={() => play("skip")}>↑ スキップ</button>
+          <button onClick={() => play("skip")}><ArrowUp size="1em" /> スキップ</button>
         </div>
       </div>
     </>
@@ -474,11 +476,7 @@ export function Board({ topicId }: { topicId?: number }) {
   function shareButton(t?: Row) {
     return (
       <button className="share" onClick={() => share(t)}>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
-          stroke="currentColor" strokeWidth="2" strokeLinecap="round"
-          strokeLinejoin="round" aria-hidden="true">
-          <path d="M12 15V2m-5 5 5-5 5 5M5 11H3v10h18V11h-2" />
-        </svg>
+        <Share size={16} />
         {t ? "共有" : "サイトを共有"}
       </button>
     );
@@ -607,10 +605,12 @@ export function Board({ topicId }: { topicId?: number }) {
         <summary onClick={needsProfile ? (e) => e.preventDefault() : undefined}>
           あなたの属性
           {profileComplete ? (
-            <span className="profile-state">✓</span>
+            <span className="profile-state"><Check size="1em" strokeWidth={3} /></span>
           ) : (
             <span className="profile-state">あと{missing.length}つ</span>
           )}
+          <Plus size="1em" />
+          <Minus size="1em" />
         </summary>
         <p>属性別の集計に使います。4つすべて選ぶと投票できます。</p>
         {showMissing && !profileComplete && (
@@ -663,7 +663,11 @@ export function Board({ topicId }: { topicId?: number }) {
   );
   const transferPanel = (
         <details>
-          <summary>ユーザーキー・履歴の引き継ぎ</summary>
+          <summary>
+            ユーザーキー・履歴の引き継ぎ
+            <Plus size="1em" />
+            <Minus size="1em" />
+          </summary>
           <p>
             このキーで投票や履歴の確認ができます。他人に共有せず、変更前に控えてください。
           </p>
@@ -742,7 +746,7 @@ export function Board({ topicId }: { topicId?: number }) {
           あなたは、どっち？
         </Link>
         <div className="header-actions">
-          {single && <Link to="/">← 一覧へ</Link>}
+          {single && <Link to="/"><ArrowLeft size="1em" /> 一覧へ</Link>}
           {!mobile && links}
           <button className="menu-control" aria-label="メニュー"
             aria-expanded={menuOpen} aria-haspopup="dialog"
@@ -750,10 +754,7 @@ export function Board({ topicId }: { topicId?: number }) {
               menuRef.current?.showModal();
               setMenuOpen(true);
             }}>
-            <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"
-              stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-              <path d="M3 6h18 M3 12h18 M3 18h18" />
-            </svg>
+            <Menu size={24} />
           </button>
         </div>
       </header>
@@ -782,10 +783,7 @@ export function Board({ topicId }: { topicId?: number }) {
         <div>
           <button className="menu-control" aria-label="閉じる"
             onClick={() => menuRef.current?.close()}>
-            <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"
-              stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-              <path d="M5 5l14 14 M19 5L5 19" />
-            </svg>
+            <X size={24} />
           </button>
           {profileComplete && profilePanel}
           {transferPanel}
@@ -798,7 +796,7 @@ export function Board({ topicId }: { topicId?: number }) {
           <div className="progress">
             <b>{handled} / {rows.length}</b>
             <progress value={handled} max={rows.length} />
-            {last !== undefined && <button className="undo-toast" onClick={back}>↶ 取り消す</button>}
+            {last !== undefined && <button className="undo-toast" onClick={back}><Undo2 size="1em" /> 取り消す</button>}
           </div>
           <div className="deck">
             {phone ? (
@@ -807,7 +805,7 @@ export function Board({ topicId }: { topicId?: number }) {
               <div key={current.id} className="desktop-card">
                 <Field t={current} hideResults pick={act} />
                 <p>← 左に投票　→ 右に投票　↑ / Space スキップ</p>
-                <button onClick={() => act("skip")}>↑ スキップ</button>
+                <button onClick={() => act("skip")}><ArrowUp size="1em" /> スキップ</button>
               </div>
             )}
           </div>

@@ -94,13 +94,17 @@ details {
 details {
   padding-block: 6px;
 }
-summary:after {
-  content: "＋";
+.lucide {
+  vertical-align: -0.125em;
+  flex-shrink: 0;
+}
+summary > :is(.lucide-plus, .lucide-minus) {
   margin-left: auto;
   color: var(--blue);
 }
-details[open] summary:after {
-  content: "−";
+details[open] > summary > .lucide-plus,
+details:not([open]) > summary > .lucide-minus {
+  display: none;
 }
 .grid {
   display: grid;
