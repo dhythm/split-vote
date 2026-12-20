@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Board } from "../Board";
 import { topicName } from "../api";
-import { siteName, siteUrl } from "../site";
+import { siteName, siteUrl, topicTitle } from "../site";
 
 export const Route = createFileRoute("/topics/$topicId")({
   loader: ({ params }) =>
@@ -11,7 +11,7 @@ export const Route = createFileRoute("/topics/$topicId")({
   head: ({ loaderData, params }) => {
     if (!loaderData) return {};
     const { stem, optionA, optionB } = loaderData;
-    const title = (stem ? stem + "、" : "") + optionA + "？" + optionB + "？｜" + siteName;
+    const title = topicTitle(stem, optionA, optionB) + "｜" + siteName;
     return {
       meta: [
         { title },

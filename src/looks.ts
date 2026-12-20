@@ -8,21 +8,21 @@ const looks: Record<string, [string, string, string, string]> = {
   "classic-7": ["#ffc439", "#3544a5", "📚", "📱"],
   "classic-8": ["#6243a2", "#b4d950", "🚃", "🚗"],
   "classic-9": ["#76d7df", "#442945", "☀️", "❄️"],
-  "classic-10": ["#3544a5", "#f596bd", "🍳", "🍳"],
+  "classic-10": ["#3544a5", "#f596bd", "", ""],
   "classic-11": ["#b4d950", "#006358", "🌙", "🌅"],
   "classic-12": ["#442945", "#ff5a36", "📞", "💬"],
   "classic-13": ["#f596bd", "#1871b9", "💴", "💳"],
   "classic-14": ["#006358", "#ffc892", "🏙️", "🌳"],
   "classic-15": ["#ff5a36", "#3544a5", "🌶️", "🍯"],
-  "classic-16": ["#1871b9", "#b4d950", "🍜", "🍜"],
+  "classic-16": ["#1871b9", "#b4d950", "", ""],
   "classic-17": ["#ffc892", "#442945", "🏠", "🧳"],
   "classic-18": ["#0e9f6e", "#f596bd", "🍊", "🌬️"],
-  "classic-19": ["#ff873a", "#006358", "🥣", "🥣"],
-  "classic-20": ["#993947", "#ff5a36", "🌸", "🌸"],
-  "classic-21": ["#ffc439", "#1871b9", "🍙", "🍙"],
+  "classic-19": ["#ff873a", "#006358", "", ""],
+  "classic-20": ["#993947", "#ff5a36", "", ""],
+  "classic-21": ["#ffc439", "#1871b9", "", ""],
   "classic-22": ["#6243a2", "#ffc892", "🍋", "🍗"],
   "classic-23": ["#76d7df", "#0e9f6e", "🥚", "🫘"],
-  "classic-24": ["#3544a5", "#ff873a", "🍳", "🍳"],
+  "classic-24": ["#3544a5", "#ff873a", "", ""],
   "classic-25": ["#b4d950", "#993947", "☕", "🥛"],
   "classic-26": ["#442945", "#ffc439", "🍺", "🥃"],
   "classic-27": ["#f596bd", "#6243a2", "🏡", "🏢"],
@@ -49,7 +49,14 @@ const looks: Record<string, [string, string, string, string]> = {
   "classic-48": ["#993947", "#f596bd", "💰", "💴"],
   "classic-49": ["#ffc439", "#006358", "🚀", "🐋"],
   "classic-50": ["#6243a2", "#ff5a36", "🌟", "🏡"],
+  "classic-51": ["#1871b9", "#ffc439", "👉", "👈"],
+  "classic-52": ["#993947", "#ffc892", "🍲", "🥣"],
+  "classic-53": ["#ffc439", "#442945", "🍯", "🧂"],
+  "classic-54": ["#442945", "#76d7df", "💬", "🎙️"],
+  "classic-55": ["#993947", "#b4d950", "🍎", "🤖"],
 };
+const palette = Object.values(looks);
+
 function paint(background: string, emoji: string) {
   const [r, g, b] = background
     .slice(1)
@@ -71,11 +78,12 @@ export function look(slug: string) {
     (n, c) => (31 * n + c.charCodeAt(0)) >>> 0,
     0,
   );
-  const [a, b, x, y] = Object.hasOwn(looks, slug)
+  const known = Object.hasOwn(looks, slug);
+  const [a, b, x, y] = known
     ? looks[slug]
-    : looks["classic-" + ((hash % 50) + 1)];
+    : palette[hash % palette.length];
   return {
-    A: paint(a, looks[slug] ? x : ""),
-    B: paint(b, looks[slug] ? y : ""),
+    A: paint(a, known ? x : ""),
+    B: paint(b, known ? y : ""),
   };
 }

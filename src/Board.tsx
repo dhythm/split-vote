@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { list, detail, vote, undo, restoreProfile } from "./api";
 import { ResultTabs } from "./ResultTabs";
 import { keys, fields, labels, valid, type Profile } from "./shared";
+import { siteName, siteUrl, topicTitle } from "./site";
 import { look } from "./looks";
 function readSkipped(key: string): number[] {
   try {
@@ -481,6 +482,36 @@ export function Board({ topicId }: { topicId?: number }) {
     dialogRequest.current++;
     dialogRef.current?.close();
   }
+  async function share(t?: Row) {
+    const url = t ? siteUrl + "topics/" + t.id : siteUrl;
+    const text = t ? topicTitle(t.stem, t.aName, t.bName) : siteName;
+    if (navigator.share) {
+      try {
+        await navigator.share({ text, url });
+      } catch {
+        // Dismissing the share sheet needs no feedback.
+      }
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      setFlash("URLをコピーしました");
+    } catch {
+      setFlash("コピーできませんでした");
+    }
+  }
+  function shareButton(t?: Row) {
+    return (
+      <button className="share" onClick={() => share(t)}>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+          stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+          strokeLinejoin="round" aria-hidden="true">
+          <path d="M12 15V2m-5 5 5-5 5 5M5 11H3v10h18V11h-2" />
+        </svg>
+        {t ? "共有" : "サイトを共有"}
+      </button>
+    );
+  }
   function duel(t: Row, hero = false) {
     return (
       <div key={t.id} className={hero ? "hero duel" : "duel"}>
@@ -490,15 +521,24 @@ export function Board({ topicId }: { topicId?: number }) {
           pick={(c) => change(t.id, c)}
           onOpen={t.mine && !single ? () => openTopic(t) : undefined}
         />
-        {t.mine && single && (
+        {single && (
           <div className="vote-actions">
-            <button onClick={() => change(t.id)}>取り消す</button>
+            {shareButton(t)}
+            {t.mine && <button onClick={() => change(t.id)}>取り消す</button>}
           </div>
         )}
       </div>
     );
   }
-  const visible = (result?.rows ?? []).filter((t) =>
+  const [recap, setRecap] = useState(false);
+  const showingRecap = recap && done > 0;
+  function myShare(t: Row) {
+    return (t.mine === "A" ? t.a : t.total - t.a) / t.total;
+  }
+  const visible = showingRecap
+    ? rows.filter((t) => t.mine && t.total >= 10 && myShare(t) < 0.5)
+        .sort((a, b) => myShare(a) - myShare(b))
+    : rows.filter((t) =>
     phone
       ? Boolean(t.mine)
       : status === "all" || (status === "voted") === Boolean(t.mine),
@@ -707,6 +747,7 @@ export function Board({ topicId }: { topicId?: number }) {
                       </button>
                       <div className="controls">
                         <button onClick={() => openTopic(voted)}>内訳</button>
+                        {shareButton(voted)}
                         <button onClick={() => change(voted.id)}>
                           取り消す
                         </button>
@@ -735,7 +776,7 @@ export function Board({ topicId }: { topicId?: number }) {
               )}
             </>
           )}
-          {!phone && (
+          {!phone && !showingRecap && (
             <>
               <nav>
                 {["新着順", "票数順"].map((x, i) => (
@@ -800,7 +841,22 @@ export function Board({ topicId }: { topicId?: number }) {
           スキップした{skippedCount}件に投票する
         </button>
       )}
-      {!single && !deck && result && visible.length === 0 && (!phone || (rows.length > 0 && !skippedCount)) && (
+      {!single && !deck && result && (
+        <div className="result-tools">
+          {done > 0 && (
+            <button className="chip" aria-pressed={showingRecap}
+              onClick={() => setRecap(!showingRecap)}>
+              少数派だった対決
+            </button>
+          )}
+          {shareButton()}
+        </div>
+      )}
+      {!single && !deck && showingRecap && (
+        visible.length ? <h3>あなたは少数派でした（{visible.length}件）</h3>
+          : <p>少数派デビューはまだみたい。</p>
+      )}
+      {!showingRecap && !single && !deck && result && visible.length === 0 && (!phone || (rows.length > 0 && !skippedCount)) && (
         <p>条件に合うトピックがありません</p>
       )}
       {phone && history && links}
@@ -832,11 +888,13 @@ export function Board({ topicId }: { topicId?: number }) {
           setDialogData(undefined);
         }}
       >
+        {flash && <div className="toast" role="alert">{flash}</div>}
         <div className="sheet-body">
           {!dialogRow && <p>読み込み中…</p>}
           {dialogRow && (
             <>
               <Field t={dialogRow} />
+              <div className="vote-actions">{shareButton(dialogRow)}</div>
               <ResultTabs
                 slug={dialogRow.slug}
                 groups={dialogData.groups}
