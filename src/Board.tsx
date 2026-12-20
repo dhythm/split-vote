@@ -245,6 +245,8 @@ export function Board({ topicId }: { topicId?: number }) {
 
   const [panelOpen, setPanelOpen] = useState(true);
   const [showMissing, setShowMissing] = useState(false);
+  const menuRef = useRef<HTMLDialogElement>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const panelRef = useRef<HTMLDetailsElement>(null);
   const missing = keys.filter(
@@ -320,14 +322,17 @@ export function Board({ topicId }: { topicId?: number }) {
     return () => clearTimeout(timer);
   }, [flash]);
   const [mobile, setMobile] = useState(false);
-  const [showHistory, setHistory] = useState(false);
+  const [mode, setMode] = useState<"auto" | "vote" | "results">("auto");
   const [front, setFront] = useState<number>();
   const pending = useRef(new Map<number, Promise<Row>>());
   const [restoring, setRestoring] = useState(false);
   const [sending, setSending] = useState(false);
   useEffect(() => {
     const query = matchMedia("(max-width: 720px)");
-    const sync = () => setMobile(query.matches);
+    const sync = () => {
+      if (!query.matches) setMenuOpen(false);
+      setMobile(query.matches);
+    };
     sync();
     query.addEventListener("change", sync);
     return () => query.removeEventListener("change", sync);
@@ -419,6 +424,7 @@ export function Board({ topicId }: { topicId?: number }) {
     saveProfile({ ...profile, [k]: value });
   }
   function saveProfile(next: Profile) {
+    if (profileComplete && keys.some(k => !next[k])) menuRef.current?.close();
     setProfile(next);
     if (
       !profileComplete &&
@@ -455,6 +461,7 @@ export function Board({ topicId }: { topicId?: number }) {
     dialogRef.current?.close();
   }
   async function share(t?: Row) {
+    if (!t) menuRef.current?.close();
     const url = t ? siteUrl + "topics/" + t.id : siteUrl;
     const text = t ? topicTitle(t.stem, t.aName, t.bName) : siteName;
     if (navigator.share) {
@@ -512,9 +519,11 @@ export function Board({ topicId }: { topicId?: number }) {
     : rows;
   const dialogRow = dialogData?.rows[0];
   const skippedCount = rows.filter((t) => !t.mine && skipped.includes(t.id)).length;
-  const deck = !single && !showHistory && !!current;
-  const history = !single && !!result && !deck;
+  const deck = !single && mode !== "results" && !!current;
+  const empty = !single && mode === "vote" && rows.length > 0 && !current;
+  const history = !single && !!result && !deck && !empty;
   const handled = done + skippedCount;
+  const remaining = rows.length - handled;
   useEffect(() => {
     if (last === undefined) return;
     if (!deck) {
@@ -527,6 +536,7 @@ export function Board({ topicId }: { topicId?: number }) {
 
   function act(choice: PickSide | "skip") {
     if (!current) return;
+    if (remaining === 1) setMode("auto");
     if (choice !== "skip") return change(current.id, choice);
     setLast(current.id);
     skip(ids => ids.includes(current.id) ? ids : [...ids, current.id]);
@@ -539,7 +549,7 @@ export function Board({ topicId }: { topicId?: number }) {
     else skip(ids => ids.filter(id => id !== row.id));
     setFront(row.id);
     setLast(undefined);
-    setHistory(false);
+    setMode("auto");
   }
   useEffect(() => {
     if (!deck || phone || restoring) return;
@@ -556,6 +566,19 @@ export function Board({ topicId }: { topicId?: number }) {
     window.addEventListener("keydown", keydown);
     return () => window.removeEventListener("keydown", keydown);
   });
+  const resumeButton = skippedCount > 0 && (
+    <button
+      className="chip"
+      onClick={() => {
+        setFront(rows.find(t => !t.mine && skipped.includes(t.id))?.id);
+        skip([]);
+        setLast(undefined);
+        setMode("auto");
+      }}
+    >
+      スキップした{skippedCount}件に投票する
+    </button>
+  );
   const links = (
     <span className="header-links">
       {single && <Link to="/">← 一覧へ</Link>}
@@ -583,41 +606,15 @@ export function Board({ topicId }: { topicId?: number }) {
       </a>
     </span>
   );
-  return (
-    <main
-      inert={restoring}
-      className={
-        single
-          ? ""
-          : deck && profileComplete && !panelOpen
-            ? "wide playing"
-            : "wide"
-      }
-    >
-      <header>
-        <Link to="/">
-          <img src="/icon.png" alt="" />
-          あなたは、どっち？
-        </Link>
-        {!phone && links}
-      </header>
-      {!single && (
-        <div className="modes">
-          <button aria-pressed={deck} disabled={!current && !skippedCount}
-            onClick={() => {
-              if (!current) { skip([]); setLast(undefined); }
-              setHistory(false);
-            }}>投票</button>
-          <button aria-pressed={history} onClick={() => setHistory(true)}>結果を見る</button>
-        </div>
-      )}
+  const needsProfile = phone && !profileComplete;
+  const profilePanel = (
       <details
         ref={panelRef}
         className="profile"
-        open={panelOpen}
+        open={needsProfile || panelOpen}
         onToggle={(e) => setPanelOpen(e.currentTarget.open)}
       >
-        <summary>
+        <summary onClick={needsProfile ? (e) => e.preventDefault() : undefined}>
           あなたの属性
           {profileComplete ? (
             <span className="profile-state">✓</span>
@@ -673,7 +670,8 @@ export function Board({ topicId }: { topicId?: number }) {
           )}
         </div>
       </details>
-      {(!deck || panelOpen) && (
+  );
+  const transferPanel = (
         <details>
           <summary>ユーザーキー・履歴の引き継ぎ</summary>
           <p>
@@ -701,6 +699,7 @@ export function Board({ topicId }: { topicId?: number }) {
               ).trim();
               if (!valid(key) || key === userKey) return;
               const form = e.currentTarget;
+              menuRef.current?.close();
               setRestoring(true);
               try {
                 const restored = await restoreProfile({ data: { userKey: key } });
@@ -718,7 +717,7 @@ export function Board({ topicId }: { topicId?: number }) {
               setFront(undefined);
               setRecap(false);
               skip(single ? [] : readSkipped(key));
-              setHistory(false);
+              setMode("auto");
               setFlash("");
               setKey(key);
               note("");
@@ -735,6 +734,65 @@ export function Board({ topicId }: { topicId?: number }) {
             <button disabled={sending}>キーを変更して履歴を復元</button>
           </form>
         </details>
+  );
+  return (
+    <main
+      inert={restoring}
+      className={
+        single
+          ? ""
+          : deck && profileComplete && (phone || !panelOpen)
+            ? "wide playing"
+            : "wide"
+      }
+    >
+      <header>
+        <Link to="/">
+          <img src="/icon.png" alt="" />
+          あなたは、どっち？
+        </Link>
+        {phone ? (
+          <button className="menu-control" aria-label="メニュー"
+            aria-expanded={menuOpen} aria-haspopup="dialog"
+            onClick={() => {
+              menuRef.current?.showModal();
+              setMenuOpen(true);
+            }}>☰</button>
+        ) : links}
+      </header>
+      {!single && (
+        <div className="modes">
+          <button
+            aria-pressed={deck || empty}
+            aria-label={remaining ? `投票、残り${remaining}件` : "投票"}
+            onClick={() => setMode("vote")}
+          >
+            投票{remaining > 0 && <span className="remaining">{remaining}</span>}
+          </button>
+          <button aria-pressed={history} onClick={() => setMode("results")}>結果を見る</button>
+        </div>
+      )}
+      {(!phone || needsProfile) && profilePanel}
+      {!phone && (!deck || panelOpen) && transferPanel}
+      {phone && (
+        <dialog
+          className="phone-menu"
+          aria-label="メニュー"
+          ref={menuRef}
+          onClose={() => setMenuOpen(false)}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) e.currentTarget.close();
+          }}
+        >
+          <div>
+            <button className="menu-control" aria-label="閉じる"
+              onClick={() => menuRef.current?.close()}>×</button>
+            {profileComplete && profilePanel}
+            {transferPanel}
+            {shareButton()}
+            {links}
+          </div>
+        </dialog>
       )}
       {deck && current && (
         <>
@@ -764,38 +822,39 @@ export function Board({ topicId }: { topicId?: number }) {
       {message && <p role="alert">{message}</p>}
       {!result && !message && <p>読み込み中…</p>}
       {result?.rows.length === 0 && <p>トピックがありません</p>}
-      {history && skippedCount > 0 && (
-        <button
-          className="chip"
-          onClick={() => {
-            setFront(rows.find(t => !t.mine && skipped.includes(t.id))?.id);
-            skip([]);
-            setLast(undefined);
-            setHistory(false);
-          }}
-        >
-          スキップした{skippedCount}件に投票する
-        </button>
+      {empty && (
+        <section className="vote-empty">
+          <h2>全部終わっています</h2>
+          <div className="vote-counts">
+            <span>全{rows.length}件</span>
+            {done > 0 && <span>投票済み{done}件</span>}
+            {skippedCount > 0 && <span>スキップ{skippedCount}件</span>}
+          </div>
+          {resumeButton}
+          <button onClick={() => setMode("results")}>結果を見る</button>
+        </section>
       )}
-      {!single && !deck && result && (
-        <div className="result-tools">
+      {history && !phone && resumeButton}
+      {history && (
+        <div className={phone ? "result-tools compact" : "result-tools"}>
+          {phone && resumeButton}
           {done > 0 && (
             <button className="chip" aria-pressed={showingRecap}
               onClick={() => setRecap(!showingRecap)}>
               少数派だった対決
             </button>
           )}
-          {shareButton()}
+          {!phone && shareButton()}
         </div>
       )}
-      {!single && !deck && showingRecap && (
+      {history && showingRecap && (
         visible.length ? <h3>あなたは少数派でした（{visible.length}件）</h3>
           : <p>少数派デビューはまだみたい。</p>
       )}
-      {phone && history && links}
-      {deck ? null : !single ? (
+      {history && (
         <div className="cards">{visible.map((t) => duel(t))}</div>
-      ) : (
+      )}
+      {single && (
         rows.map((t) => (
           <article key={t.id}>
             {duel(t)}
@@ -837,7 +896,7 @@ export function Board({ topicId }: { topicId?: number }) {
               {dialogRow.mine && <button
                 onClick={() => {
                   closeDialog();
-                  setHistory(true);
+                  setMode("results");
                   change(dialogRow.id);
                 }}
               >
