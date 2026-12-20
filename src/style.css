@@ -94,13 +94,17 @@ details {
 details {
   padding-block: 6px;
 }
-summary:after {
-  content: "＋";
+.lucide {
+  vertical-align: -0.125em;
+  flex-shrink: 0;
+}
+summary > :is(.lucide-plus, .lucide-minus) {
   margin-left: auto;
   color: var(--blue);
 }
-details[open] summary:after {
-  content: "−";
+details[open] > summary > .lucide-plus,
+details:not([open]) > summary > .lucide-minus {
+  display: none;
 }
 .grid {
   display: grid;
@@ -1105,16 +1109,25 @@ button.field:is(:hover, :active, :focus-visible) .breakdown-hint {
 }
 
 .menu-control {
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   margin-left: auto;
   width: 44px;
   height: 44px;
+  min-height: 44px;
   padding: 0;
-  font-size: 22px;
   background: #fffbf1;
   color: inherit;
   border: var(--border);
   border-radius: 50%;
+}
+.menu-control:focus:not(:focus-visible) {
+  outline: 0;
+}
+.menu-control:focus-visible {
+  outline: 2px solid #191410;
+  outline-offset: 3px;
 }
 .site-menu {
   width: min(94vw, 520px);
