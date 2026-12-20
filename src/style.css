@@ -1105,16 +1105,25 @@ button.field:is(:hover, :active, :focus-visible) .breakdown-hint {
 }
 
 .menu-control {
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   margin-left: auto;
   width: 44px;
   height: 44px;
+  min-height: 44px;
   padding: 0;
-  font-size: 22px;
   background: #fffbf1;
   color: inherit;
   border: var(--border);
   border-radius: 50%;
+}
+.menu-control:focus:not(:focus-visible) {
+  outline: 0;
+}
+.menu-control:focus-visible {
+  outline: 2px solid #191410;
+  outline-offset: 3px;
 }
 .site-menu {
   width: min(94vw, 520px);

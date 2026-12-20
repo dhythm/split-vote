@@ -749,7 +749,12 @@ export function Board({ topicId }: { topicId?: number }) {
             onClick={() => {
               menuRef.current?.showModal();
               setMenuOpen(true);
-            }}>☰</button>
+            }}>
+            <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"
+              stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+              <path d="M3 6h18 M3 12h18 M3 18h18" />
+            </svg>
+          </button>
         </div>
       </header>
       {!single && (
@@ -776,7 +781,12 @@ export function Board({ topicId }: { topicId?: number }) {
       >
         <div>
           <button className="menu-control" aria-label="閉じる"
-            onClick={() => menuRef.current?.close()}>×</button>
+            onClick={() => menuRef.current?.close()}>
+            <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"
+              stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+              <path d="M5 5l14 14 M19 5L5 19" />
+            </svg>
+          </button>
           {profileComplete && profilePanel}
           {transferPanel}
           {shareButton()}
