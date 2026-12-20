@@ -104,6 +104,7 @@ function Field({
         </span>
       )}
       {!t.mine &&
+        !onOpen &&
         pick &&
         (["A", "B"] as const).map((c) => (
           <button
@@ -488,7 +489,7 @@ export function Board({ topicId }: { topicId?: number }) {
       <div key={t.id} className="duel">
         <Field
           t={t}
-          pick={(c) => change(t.id, c)}
+          pick={single ? (c) => change(t.id, c) : undefined}
           onOpen={!single ? () => openTopic(t) : undefined}
         />
         {single && (
