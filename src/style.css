@@ -48,6 +48,7 @@ header > a:first-child {
   font-weight: 700;
   color: inherit;
 }
+.header-actions,
 .header-links {
   display: flex;
   align-items: center;
@@ -997,13 +998,6 @@ button.field:is(:hover, :active, :focus-visible) .breakdown-hint {
   justify-content: center;
   gap: 4px;
 }
-.result-tools .share {
-  background: transparent;
-  color: inherit;
-  border: none;
-  box-shadow: none;
-  font-size: 14px;
-}
 .controls:has(.share) button {
   min-width: 0;
   padding-inline: 10px;
@@ -1122,8 +1116,8 @@ button.field:is(:hover, :active, :focus-visible) .breakdown-hint {
   border: var(--border);
   border-radius: 50%;
 }
-.phone-menu {
-  width: min(94vw, 420px);
+.site-menu {
+  width: min(94vw, 520px);
   max-height: 88dvh;
   margin: max(8px, env(safe-area-inset-top)) 3vw auto auto;
   padding: 0;
@@ -1134,10 +1128,10 @@ button.field:is(:hover, :active, :focus-visible) .breakdown-hint {
   overflow: auto;
   overscroll-behavior: contain;
 }
-.phone-menu::backdrop { background: #19141066; }
-.phone-menu > div { padding: 12px; }
-.phone-menu .share { width: 100%; }
-.phone-menu .header-links { margin-bottom: 0; }
+.site-menu::backdrop { background: #19141066; }
+.site-menu > div { padding: 12px; }
+.site-menu .share { width: 100%; }
+.site-menu .header-links { margin-bottom: 0; }
 .result-tools.compact {
   gap: 4px;
   margin-block: 5px;
@@ -1147,4 +1141,15 @@ button.field:is(:hover, :active, :focus-visible) .breakdown-hint {
   min-height: 32px;
   padding: 4px 7px;
   font-size: clamp(10px, 3.1vw, 13px);
+}
+
+@media (max-width: 400px) {
+  .header-actions { gap: 4px; }
+  header:has(.header-actions > a) > a:first-child {
+    font-size: min(17px, 4.4vw);
+  }
+  header:has(.header-actions > a) > a:first-child img {
+    height: 7vw;
+    margin-right: 4px;
+  }
 }
