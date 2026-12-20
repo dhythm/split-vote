@@ -43,6 +43,10 @@ npm run dev
 
 Vite が表示する URL を開きます。Cloudflare Vite plugin が workerd を起動し、ローカル D1 は .wrangler 以下に保存されます。seed.sql は既存の slug をスキップするので再実行できます。新しい対決は固有の slug で追加します。
 
+選択肢は文字通りの左右を最優先し、「左」を左側（A）、「右」を右側（B）に置きます。
+地理は西を左、東を右に、時間は過去・朝を左、未来・夜を右に置きます。
+既存の対決で左右を入れ替える場合は、同じ migration で既存票の `votes.choice` も A と B で反転します。
+
 初回の dev または build で src/routeTree.gen.ts が生成されます。クリーンな環境では次の順に検証します。
 
 ```sh
