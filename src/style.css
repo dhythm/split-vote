@@ -1079,3 +1079,32 @@ button.field:is(:hover, :active, :focus-visible) .breakdown-hint {
   background: #191410;
   color: #fffbf1;
 }
+
+.cards .half:has(.emoji:empty) .choice-name {
+  grid-row: 1 / 3;
+}
+.result-tools {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-block: 12px;
+}
+.share {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+.result-tools .share {
+  background: transparent;
+  color: inherit;
+  border: none;
+  box-shadow: none;
+  font-size: 14px;
+}
+.controls:has(.share) button {
+  min-width: 0;
+  padding-inline: 10px;
+}
