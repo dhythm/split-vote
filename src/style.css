@@ -615,7 +615,6 @@ progress {
   bottom: 54px;
   font-size: 18px;
 }
-.score,
 .stamp {
   position: absolute;
   background: #fffbf1;
@@ -626,17 +625,6 @@ progress {
   border-radius: 50px;
   font-size: 13px;
   white-space: nowrap;
-}
-.score {
-  bottom: 15px;
-  width: 66px;
-  height: 66px;
-  display: grid;
-  place-content: center;
-  font-size: 10px;
-}
-.score b {
-  font-size: 25px;
 }
 .count {
   position: absolute;

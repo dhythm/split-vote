@@ -29,12 +29,10 @@ function Field({
   hideResults?: boolean;
 }) {
   const Card = onOpen ? "button" : "span";
-  const scoreMin = onOpen ? 115 : 36;
   const colors = look(t.slug);
   const show = !hideResults && Boolean(t.mine || onOpen || !pick);
   const split = show && t.total ? (100 * t.a) / t.total : 50;
   const boundary = Math.max(32, Math.min(68, split));
-  const score = t.total >= 10 ? splitScore(t) : null;
   return (
     <Card
       className="field"
@@ -100,16 +98,6 @@ function Field({
           </span>
         );
       })}
-      {show && score !== null && score > 0 && (
-        <span
-          className="score"
-          style={{
-            left: `clamp(${scoreMin}px,${boundary}%,100% - 36px)`,
-          }}
-        >
-          真っ二つ度<b>{score}</b>
-        </span>
-      )}
       {!hideResults && (show || t.total > 0) && (
         <span className="count" style={{ color: colors.B.style.color }}>
           {t.total}票
@@ -243,11 +231,6 @@ function Swipe({
       </div>
     </>
   );
-}
-function splitScore(t: Row) {
-  return t.total
-    ? Math.round(100 - Math.abs((t.a * 100) / t.total - 50) * 2)
-    : null;
 }
 export function Board({ topicId }: { topicId?: number }) {
   const single = topicId !== undefined;
