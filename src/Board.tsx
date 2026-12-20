@@ -243,7 +243,6 @@ export function Board({ topicId }: { topicId?: number }) {
 
   const [dialogData, setDialogData] = useState<Result>();
 
-  const [panelOpen, setPanelOpen] = useState(true);
   const [showMissing, setShowMissing] = useState(false);
   const menuRef = useRef<HTMLDialogElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -265,10 +264,6 @@ export function Board({ topicId }: { topicId?: number }) {
       const saved: Profile =
         JSON.parse(localStorage.getItem("split-profile") || "{}") || {};
       setProfile(saved);
-      // 揃っている人には畳んで出し、足りない間は開いたままにする
-      setPanelOpen(
-        keys.some((k) => !saved[k] || !fields[k].includes(saved[k])),
-      );
     } catch {
       note("ブラウザの保存設定をご確認ください");
     }
@@ -297,7 +292,6 @@ export function Board({ topicId }: { topicId?: number }) {
   function requireProfile() {
     if (profileComplete) return true;
     setShowMissing(true);
-    setPanelOpen(true);
     const first = missing[0];
     requestAnimationFrame(() => {
       panelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -330,7 +324,6 @@ export function Board({ topicId }: { topicId?: number }) {
   useEffect(() => {
     const query = matchMedia("(max-width: 720px)");
     const sync = () => {
-      if (!query.matches) setMenuOpen(false);
       setMobile(query.matches);
     };
     sync();
@@ -431,7 +424,6 @@ export function Board({ topicId }: { topicId?: number }) {
       keys.every((x) => next[x] && fields[x].includes(next[x]))
     ) {
       setShowMissing(false);
-      setPanelOpen(false);
     }
     localStorage.setItem("split-profile", JSON.stringify(next));
   }
@@ -555,7 +547,7 @@ export function Board({ topicId }: { topicId?: number }) {
     if (!deck || phone || restoring) return;
     function keydown(e: KeyboardEvent) {
       if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey ||
-          dialogRef.current?.open || (e.target instanceof HTMLElement &&
+          dialogRef.current?.open || menuRef.current?.open || (e.target instanceof HTMLElement &&
           ((e.key === " " && e.target.matches(".undo-toast")) || e.target.isContentEditable || e.target.closest("input,textarea,select,[role=textbox]")))) return;
       const choice = e.key === "ArrowLeft" ? "A" : e.key === "ArrowRight" ? "B"
         : e.key === "ArrowUp" || e.key === " " ? "skip" : null;
@@ -581,7 +573,6 @@ export function Board({ topicId }: { topicId?: number }) {
   );
   const links = (
     <span className="header-links">
-      {single && <Link to="/">← 一覧へ</Link>}
       <a
         href="https://github.com/dhythm/split-vote/issues/new?template=topic-proposal.yml"
         target="_blank"
@@ -606,13 +597,12 @@ export function Board({ topicId }: { topicId?: number }) {
       </a>
     </span>
   );
-  const needsProfile = phone && !profileComplete;
+  const needsProfile = !profileComplete;
   const profilePanel = (
       <details
         ref={panelRef}
         className="profile"
-        open={needsProfile || panelOpen}
-        onToggle={(e) => setPanelOpen(e.currentTarget.open)}
+        open={needsProfile}
       >
         <summary onClick={needsProfile ? (e) => e.preventDefault() : undefined}>
           あなたの属性
@@ -741,7 +731,7 @@ export function Board({ topicId }: { topicId?: number }) {
       className={
         single
           ? ""
-          : deck && profileComplete && (phone || !panelOpen)
+          : deck && profileComplete
             ? "wide playing"
             : "wide"
       }
@@ -751,14 +741,16 @@ export function Board({ topicId }: { topicId?: number }) {
           <img src="/icon.png" alt="" />
           あなたは、どっち？
         </Link>
-        {phone ? (
+        <div className="header-actions">
+          {single && <Link to="/">← 一覧へ</Link>}
+          {!mobile && links}
           <button className="menu-control" aria-label="メニュー"
             aria-expanded={menuOpen} aria-haspopup="dialog"
             onClick={() => {
               menuRef.current?.showModal();
               setMenuOpen(true);
             }}>☰</button>
-        ) : links}
+        </div>
       </header>
       {!single && (
         <div className="modes">
@@ -772,28 +764,25 @@ export function Board({ topicId }: { topicId?: number }) {
           <button aria-pressed={history} onClick={() => setMode("results")}>結果を見る</button>
         </div>
       )}
-      {(!phone || needsProfile) && profilePanel}
-      {!phone && (!deck || panelOpen) && transferPanel}
-      {phone && (
-        <dialog
-          className="phone-menu"
-          aria-label="メニュー"
-          ref={menuRef}
-          onClose={() => setMenuOpen(false)}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) e.currentTarget.close();
-          }}
-        >
-          <div>
-            <button className="menu-control" aria-label="閉じる"
-              onClick={() => menuRef.current?.close()}>×</button>
-            {profileComplete && profilePanel}
-            {transferPanel}
-            {shareButton()}
-            {links}
-          </div>
-        </dialog>
-      )}
+      {needsProfile && profilePanel}
+      <dialog
+        className="site-menu"
+        aria-label="メニュー"
+        ref={menuRef}
+        onClose={() => setMenuOpen(false)}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) e.currentTarget.close();
+        }}
+      >
+        <div>
+          <button className="menu-control" aria-label="閉じる"
+            onClick={() => menuRef.current?.close()}>×</button>
+          {profileComplete && profilePanel}
+          {transferPanel}
+          {shareButton()}
+          {mobile && links}
+        </div>
+      </dialog>
       {deck && current && (
         <>
           <div className="progress">
@@ -834,17 +823,15 @@ export function Board({ topicId }: { topicId?: number }) {
           <button onClick={() => setMode("results")}>結果を見る</button>
         </section>
       )}
-      {history && !phone && resumeButton}
       {history && (
-        <div className={phone ? "result-tools compact" : "result-tools"}>
-          {phone && resumeButton}
+        <div className="result-tools compact">
+          {resumeButton}
           {done > 0 && (
             <button className="chip" aria-pressed={showingRecap}
               onClick={() => setRecap(!showingRecap)}>
               少数派だった対決
             </button>
           )}
-          {!phone && shareButton()}
         </div>
       )}
       {history && showingRecap && (
