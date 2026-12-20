@@ -66,8 +66,7 @@ function AgeView({ data }: { data: Slice[] }) {
   return (
     <>
       <p className="insight">
-        いちばん割れているのは <strong>{hottest.label}</strong>（真っ二つ度{" "}
-        {splitOf(hottest)}）
+        いちばん割れているのは <strong>{hottest.label}</strong>
       </p>
       {data.map((s) => (
         <StackBar key={s.label} s={s} />
