@@ -4,7 +4,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { list, detail, vote, undo, restoreProfile } from "./api";
+import { list, detail, vote, undo, issueTransferCode, redeemTransferCode, restoreProfile } from "./api";
 import { ResultTabs } from "./ResultTabs";
 import { keys, fields, labels, valid, type Profile } from "./shared";
 import { siteName, siteUrl, topicTitle } from "./site";
@@ -661,13 +661,112 @@ export function Board({ topicId }: { topicId?: number }) {
         </div>
       </details>
   );
+  const transferRef = useRef<HTMLDetailsElement>(null);
+  const [inputCode, setInputCode] = useState("");
+  const [issued, setIssued] = useState<{ code: string; expiresAt: number; qr: string }>();
+  const [secondsLeft, setSecondsLeft] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [transferError, setTransferError] = useState("");
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const code = url.searchParams.get("transfer");
+    if (code === null) return;
+    setInputCode(/^\d{6}$/.test(code) ? code : "");
+    if (transferRef.current) transferRef.current.open = true;
+    menuRef.current?.showModal();
+    setMenuOpen(true);
+    url.searchParams.delete("transfer");
+    window.history.replaceState(window.history.state, "", url);
+  }, []);
+  useEffect(() => {
+    if (!issued) return;
+    const timer = window.setInterval(() => {
+      const left = issued.expiresAt - Math.floor(Date.now() / 1000);
+      setSecondsLeft(left);
+      if (left <= 0) window.clearInterval(timer);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [issued]);
+
+  async function restoreKey(key: string) {
+    setIssued(undefined);
+    setInputCode("");
+    menuRef.current?.close();
+    setRestoring(true);
+    try {
+      const restored = await restoreProfile({ data: { userKey: key } });
+      if (Object.keys(restored).length)
+        saveProfile({ ...profile, ...restored });
+      localStorage.setItem(storage, key);
+    } catch {
+      note("復元できませんでした。もう一度お試しください。");
+      return;
+    } finally {
+      setRestoring(false);
+    }
+    setResult(undefined);
+    setLast(undefined);
+    setFront(undefined);
+    setRecap(false);
+    skip(single ? [] : readSkipped(key));
+    setMode("auto");
+    setFlash("");
+    setKey(key);
+    note("");
+  }
+
   const transferPanel = (
-        <details>
-          <summary>
-            ユーザーキー・履歴の引き継ぎ
-            <Plus size="1em" />
-            <Minus size="1em" />
-          </summary>
+    <details ref={transferRef} className="transfer">
+      <summary>履歴の引き継ぎ<Plus size="1em" /><Minus size="1em" /></summary>
+      <h3>別の端末に引き継ぐ</h3>
+      {issued && secondsLeft > 0 ? (
+        <div className="transfer-code">
+          <img src={issued.qr} alt="引き継ぎ用QRコード" />
+          <strong>{issued.code}</strong>
+          あと {Math.floor(secondsLeft / 60)}:{String(secondsLeft % 60).padStart(2, "0")}
+        </div>
+      ) : (
+        <>
+          <p>{issued ? "期限が切れました" : "コードは5分だけ有効です"}</p>
+          <button disabled={busy || !userKey} onClick={async () => {
+            setBusy(true);
+            setTransferError("");
+            try {
+              const QRCode = await import("qrcode");
+              const result = await issueTransferCode({ data: { userKey } });
+              const qr = await QRCode.toDataURL(siteUrl + "?transfer=" + result.code);
+              setSecondsLeft(result.expiresAt - Math.floor(Date.now() / 1000));
+              setIssued({ ...result, qr });
+            } catch {
+              setTransferError("コードを発行できませんでした");
+            } finally {
+              setBusy(false);
+            }
+          }}>{issued ? "再発行" : "コードを発行"}</button>
+        </>
+      )}
+      <h3>コードで引き継ぐ</h3>
+      <form onSubmit={async e => {
+        e.preventDefault();
+        setBusy(true);
+        setTransferError("");
+        try {
+          const result = await redeemTransferCode({ data: { code: inputCode } });
+          await restoreKey(result.userKey);
+        } catch {
+          setTransferError("コードを確認できません。時間をおいてお試しください");
+        } finally {
+          setBusy(false);
+        }
+      }}>
+        <input required inputMode="numeric" pattern="[0-9]{6}" maxLength={6}
+          aria-label="6桁のコード" placeholder="6桁のコード" value={inputCode}
+          onChange={e => setInputCode(e.target.value)} />
+        <button disabled={busy || sending}>引き継ぐ</button>
+      </form>
+      {transferError && <p role="alert">{transferError}</p>}
+      <details>
+        <summary>キーで引き継ぐ（バックアップ用）<Plus size="1em" /><Minus size="1em" /></summary>
           <p>
             このキーで投票や履歴の確認ができます。他人に共有せず、変更前に控えてください。
           </p>
@@ -693,28 +792,7 @@ export function Board({ topicId }: { topicId?: number }) {
               ).trim();
               if (!valid(key) || key === userKey) return;
               const form = e.currentTarget;
-              menuRef.current?.close();
-              setRestoring(true);
-              try {
-                const restored = await restoreProfile({ data: { userKey: key } });
-                if (Object.keys(restored).length)
-                  saveProfile({ ...profile, ...restored });
-                localStorage.setItem(storage, key);
-              } catch {
-                note("復元できませんでした。もう一度お試しください。");
-                return;
-              } finally {
-                setRestoring(false);
-              }
-              setResult(undefined);
-              setLast(undefined);
-              setFront(undefined);
-              setRecap(false);
-              skip(single ? [] : readSkipped(key));
-              setMode("auto");
-              setFlash("");
-              setKey(key);
-              note("");
+              await restoreKey(key);
               form.reset();
             }}
           >
@@ -725,9 +803,10 @@ export function Board({ topicId }: { topicId?: number }) {
               placeholder="別端末のキーを入力"
               aria-label="別端末のキー"
             />
-            <button disabled={sending}>キーを変更して履歴を復元</button>
+            <button disabled={busy || sending}>キーを変更して履歴を復元</button>
           </form>
         </details>
+    </details>
   );
   return (
     <main

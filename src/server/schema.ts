@@ -39,3 +39,17 @@ export const votes = sqliteTable(
     index("history").on(t.userKey),
   ],
 );
+
+export const transferCodes = sqliteTable("transfer_codes", {
+  ...base(),
+  codeHash: text("code_hash").notNull().unique(),
+  userKey: text("user_key").notNull(),
+  expiresAt: integer("expires_at").notNull(),
+  usedAt: integer("used_at"),
+}, (t) => [index("transfer_user").on(t.userKey)]);
+
+export const transferAttempts = sqliteTable("transfer_attempts", {
+  ipHash: text("ip_hash").primaryKey(),
+  windowStart: integer("window_start").notNull(),
+  failures: integer().notNull(),
+});

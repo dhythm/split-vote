@@ -1166,3 +1166,10 @@ button.field:is(:hover, :active, :focus-visible) .breakdown-hint {
     margin-right: 4px;
   }
 }
+
+.transfer h3 { font-size: 1rem; margin: 16px 0 6px; }
+.transfer code { overflow-wrap: anywhere; }
+.transfer summary { gap: 4px; }
+.transfer-code { text-align: center; font-variant-numeric: tabular-nums; }
+.transfer-code img { display: block; width: min(100%, 200px); margin: auto; }
+.transfer-code strong { display: block; font-size: 2rem; letter-spacing: .12em; }
