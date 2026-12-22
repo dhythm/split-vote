@@ -1,3 +1,4 @@
+import { getRequestHeader } from "@tanstack/react-start/server";
 import { env } from "cloudflare:workers";
 import { drizzle } from "drizzle-orm/d1";
 import { and, count, desc, eq, isNotNull, sql } from "drizzle-orm";
@@ -136,4 +137,50 @@ export async function topicName(topicId: number) {
     .where(eq(t.id, topicId))
     .get();
   return row ?? null;
+}
+
+async function sha256(value: string) {
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, "0")).join("");
+}
+
+export async function issueTransferCode(userKey: string) {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const random = crypto.getRandomValues(new Uint32Array(1))[0];
+    if (random >= 4294000000) continue;
+    const code = String(random % 1000000).padStart(6, "0");
+    const hash = await sha256(code);
+    try {
+      // D1 rolls back invalidation on a hash collision.
+      const [, , inserted] = await env.DB.batch<Record<string, unknown>>([
+        env.DB.prepare("DELETE FROM transfer_codes WHERE expires_at <= unixepoch()"),
+        env.DB.prepare("UPDATE transfer_codes SET used_at = unixepoch() WHERE user_key = ? AND used_at IS NULL").bind(userKey),
+        env.DB.prepare("INSERT INTO transfer_codes(code_hash,user_key,expires_at) VALUES (?,?,unixepoch()+300) RETURNING expires_at").bind(hash, userKey),
+      ]);
+      return { code, expiresAt: Number(inserted.results[0].expires_at) };
+    } catch (error) {
+      if (!String(error).includes("UNIQUE constraint failed")) throw error;
+    }
+  }
+  throw Error("コードを発行できませんでした");
+}
+
+export async function redeemTransferCode(code: string) {
+  const ip = getRequestHeader("cf-connecting-ip")?.trim() ||
+    getRequestHeader("x-forwarded-for")?.split(",")[0].trim() || "unknown";
+  const [ipHash, hash] = await Promise.all([sha256(ip), sha256(code)]);
+  // Reserve one attempt and clear it on success within the same D1 transaction.
+  const [, redeemed] = await env.DB.batch<Record<string, unknown>>([
+    env.DB.prepare(`INSERT INTO transfer_attempts VALUES (?,unixepoch(),1)
+      ON CONFLICT(ip_hash) DO UPDATE SET
+        failures = CASE WHEN window_start <= unixepoch()-600 THEN 1 ELSE min(failures+1,11) END,
+        window_start = CASE WHEN window_start <= unixepoch()-600 THEN unixepoch() ELSE window_start END`).bind(ipHash),
+    env.DB.prepare(`UPDATE transfer_codes SET used_at = unixepoch()
+      WHERE code_hash = ? AND used_at IS NULL AND expires_at > unixepoch()
+      AND (SELECT failures FROM transfer_attempts WHERE ip_hash = ?) <= 10
+      RETURNING user_key`).bind(hash, ipHash),
+    env.DB.prepare("DELETE FROM transfer_attempts WHERE ip_hash = ? AND changes() = 1").bind(ipHash),
+  ]);
+  if (redeemed.results.length !== 1) throw Error("コードを確認できませんでした");
+  return { userKey: String(redeemed.results[0].user_key) };
 }

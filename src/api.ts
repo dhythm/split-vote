@@ -54,3 +54,19 @@ export const topicName = createServerFn({ method: "GET" })
   .handler(async ({ data }) =>
     data === null ? null : (await import("./server/db.server")).topicName(data),
   );
+
+export const issueTransferCode = createServerFn({ method: "POST" })
+  .validator(identity)
+  .handler(async ({ data }) =>
+    (await import("./server/db.server")).issueTransferCode(data.userKey),
+  );
+
+export const redeemTransferCode = createServerFn({ method: "POST" })
+  .validator(({ code }: { code: string }) => {
+    if (typeof code !== "string" || !/^[0-9]{6}$/.test(code))
+      throw Error("6桁のコードを入力してください");
+    return code;
+  })
+  .handler(async ({ data }) =>
+    (await import("./server/db.server")).redeemTransferCode(data),
+  );
