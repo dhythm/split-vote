@@ -59,6 +59,11 @@ const looks: Record<string, [string, string, string, string]> = {
   "classic-58": ["#76d7df", "#ff873a", "💧", "🪥"],
   "classic-59": ["#1871b9", "#f596bd", "", ""],
   "classic-60": ["#b4d950", "#6243a2", "⏰", "💤"],
+  "classic-61": ["#993947", "#ffc892", "", ""],
+  "classic-62": ["#ffc439", "#3544a5", "", ""],
+  "classic-63": ["#006358", "#f596bd", "", ""],
+  "classic-64": ["#76d7df", "#442945", "", ""],
+  "classic-65": ["#ff873a", "#3544a5", "", ""],
 };
 const palette = Object.values(looks);
 
