@@ -506,7 +506,7 @@ export function Board({ topicId }: { topicId?: number }) {
   const visible = showingRecap
     ? rows.filter((t) => t.mine && t.total >= 10 && myShare(t) < 0.5)
         .sort((a, b) => myShare(a) - myShare(b))
-    : rows;
+    : [...rows].sort((a, b) => b.total - a.total);
   const dialogRow = dialogData?.rows[0];
   const skippedCount = rows.filter((t) => !t.mine && skipped.includes(t.id)).length;
   const deck = !single && mode !== "results" && !!current;
